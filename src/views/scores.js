@@ -317,7 +317,7 @@ function renderEditor(root, store, session, ctx) {
         <div class="layout-split__aside">
           <form id="round-form" class="stack-form score-entry ${isEditingRound ? 'score-entry--edit' : ''}">
             <h3 class="subhead">${isEditingRound ? `Sửa vòng ${editingRoundIdx + 1}` : 'Thêm vòng'}</h3>
-            <p class="muted small tip">Enter để chuyển ô / lưu. Ô trống = 0. Có thể sửa vòng mới nhất.</p>
+            <p class="muted small tip">Enter để chuyển ô / lưu. Ô trống = 0. Không lưu nếu tất cả là 0.</p>
             <div class="score-inputs">${inputCells}</div>
             <p id="round-error" class="form-error" hidden></p>
             <div class="btn-row">
@@ -476,6 +476,10 @@ function renderEditor(root, store, session, ctx) {
         return fail('Điểm phải là số nguyên hợp lệ.');
       }
       scores[id] = n;
+    }
+
+    if (session.memberIds.every((id) => scores[id] === 0)) {
+      return fail('Không lưu vòng toàn 0 — nhập điểm ít nhất một người.');
     }
 
     if (isEditingRound && editingRoundIdx !== null) {
