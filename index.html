@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="Score Deck — lưu điểm bài và ghi nợ với thành viên" />
+    <meta name="theme-color" content="#0b1610" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <title>Score Deck</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%23ecc16c'/%3E%3Cstop offset='1' stop-color='%23d4a84b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='%230f1f16'/%3E%3Crect x='10' y='10' width='44' height='44' rx='10' fill='url(%23g)'/%3E%3Crect x='22' y='22' width='20' height='20' rx='4' fill='none' stroke='%231c1406' stroke-width='3' transform='rotate(12 32 32)'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,560;9..144,700&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,560;9..144,700&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
+  </head>
+  <body>
+    <div class="ambiance" aria-hidden="true"></div>
+    <div id="app" class="shell">
+      <header class="topbar">
+        <div class="brand-mark" aria-hidden="true"></div>
+        <div class="brand-block">
+          <h1 class="brand">Score Deck</h1>
+          <p class="tagline">Điểm bài &amp; sổ nợ</p>
+        </div>
+      </header>
+
+      <nav class="app-nav" aria-label="Điều hướng chính">
+        <a href="#/members" data-route="members">
+          <svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4Zm0 2c-4 0-8 2-8 4.5V20h16v-1.5C20 16 16 14 12 14Z"/></svg>
+          <span>Thành viên</span>
+        </a>
+        <a href="#/scores" data-route="scores">
+          <svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 4h7v7H4Zm9 0h7v7h-7ZM4 13h7v7H4Zm9 3h3v1h-2v2h-1v-2h-2v-1h2v-2h1Zm4 0h3v1h-3Zm0 3h3v1h-3Z"/></svg>
+          <span>Điểm bài</span>
+        </a>
+        <a href="#/debts" data-route="debts">
+          <svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm1 15h-2v-2h2Zm0-4h-2V7h2Z"/></svg>
+          <span>Nợ tiền</span>
+        </a>
+        <a href="#/history" data-route="history">
+          <svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13 3a9 9 0 1 0 8.94 8H20a7 7 0 1 1-2.05-4.95L15 9h6V3l-2.2 2.2A8.96 8.96 0 0 0 13 3Zm-1 4v6l4.5 2.7.8-1.3-3.8-2.25V7Z"/></svg>
+          <span>Lịch sử</span>
+        </a>
+      </nav>
+
+      <main id="view" class="view"></main>
+      <div id="toast" class="toast" hidden role="status" aria-live="polite" aria-atomic="true"></div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
