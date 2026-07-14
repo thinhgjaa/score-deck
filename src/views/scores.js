@@ -19,13 +19,37 @@ let roundEditSessionId = null;
 /** Inline rename in session editor */
 let renamingTitle = false;
 
+/** @type {'all' | 'step'} */
+let entryMode = 'all';
+
+/** Index người đang nhập khi mode = step */
+let stepIndex = 0;
+
+/** Draft điểm theo từng người khi nhập lần lượt */
+/** @type {Record<string, string>} */
+let stepDraft = {};
+
 /** @type {{ title: string, memberIds: string[] }} */
 const sessionDraft = { title: '', memberIds: [] };
+
+function resetStepDraft(memberIds, seedScores = null) {
+  stepIndex = 0;
+  stepDraft = {};
+  for (const id of memberIds) {
+    if (seedScores && typeof seedScores[id] === 'number') {
+      stepDraft[id] = String(seedScores[id]);
+    } else {
+      stepDraft[id] = '';
+    }
+  }
+}
 
 function resetRoundEditState(sessionId) {
   if (roundEditSessionId !== sessionId) {
     editingRoundIdx = null;
     renamingTitle = false;
+    stepIndex = 0;
+    stepDraft = {};
     roundEditSessionId = sessionId;
   }
 }
@@ -35,6 +59,9 @@ export function resetScoresUiState() {
   editingRoundIdx = null;
   roundEditSessionId = null;
   renamingTitle = false;
+  entryMode = 'all';
+  stepIndex = 0;
+  stepDraft = {};
   sessionDraft.title = '';
   sessionDraft.memberIds = [];
 }
@@ -47,6 +74,8 @@ export function resetScoresUiState() {
 export function setEditingScoreSession(id, ctx = null) {
   editingRoundIdx = null;
   renamingTitle = false;
+  stepIndex = 0;
+  stepDraft = {};
   if (ctx?.navigate) {
     ctx.navigate(id ? `#/scores/${id}` : '#/scores');
   }
@@ -276,16 +305,65 @@ function renderEditor(root, store, session, ctx) {
     })
     .join('');
 
+  // Seed step draft when entering editor / starting edit if empty
+  if (Object.keys(stepDraft).length === 0 || !session.memberIds.every((id) => id in stepDraft)) {
+    resetStepDraft(session.memberIds, editRound?.scores || null);
+  }
+  if (stepIndex >= session.memberIds.length) stepIndex = session.memberIds.length - 1;
+  if (stepIndex < 0) stepIndex = 0;
+
   const inputCells = session.memberIds
     .map((id) => {
-      const value = editRound ? (editRound.scores?.[id] ?? 0) : '';
+      const value = editRound
+        ? (editRound.scores?.[id] ?? 0)
+        : stepDraft[id] !== undefined && stepDraft[id] !== ''
+          ? stepDraft[id]
+          : '';
       return `
       <label class="score-input">
         <span>${escapeHtml(nameOf(id))}</span>
-        <input type="number" name="score-${id}" step="1" inputmode="numeric" placeholder="0" value="${value}" />
+        <input type="number" name="score-${id}" step="1" inputmode="numeric" placeholder="0" value="${escapeHtml(String(value))}" />
       </label>`;
     })
     .join('');
+
+  const stepMemberId = session.memberIds[stepIndex];
+  const stepValue =
+    stepDraft[stepMemberId] !== undefined && stepDraft[stepMemberId] !== ''
+      ? stepDraft[stepMemberId]
+      : editRound
+        ? String(editRound.scores?.[stepMemberId] ?? '')
+        : '';
+  const isLastStep = stepIndex === session.memberIds.length - 1;
+  const stepDots = session.memberIds
+    .map((id, i) => {
+      const filled = stepDraft[id] !== undefined && stepDraft[id] !== '';
+      return `<span class="step-dot ${i === stepIndex ? 'is-current' : ''} ${filled ? 'is-filled' : ''}" title="${escapeHtml(nameOf(id))}"></span>`;
+    })
+    .join('');
+  const stepPreview = session.memberIds
+    .map((id, i) => {
+      const raw = stepDraft[id];
+      const shown = raw !== undefined && raw !== '' ? raw : '·';
+      return `<span class="step-preview__item ${i === stepIndex ? 'is-current' : ''}">${escapeHtml(nameOf(id))}: <strong>${escapeHtml(String(shown))}</strong></span>`;
+    })
+    .join('');
+
+  const allModeBody = `
+            <p class="muted small tip">Enter để chuyển ô / lưu. Ô trống = 0. Không lưu nếu tất cả là 0.</p>
+            <div class="score-inputs">${inputCells}</div>`;
+
+  const stepModeBody = `
+            <p class="muted small tip">Nhập lần lượt từng người · ${stepIndex + 1}/${session.memberIds.length}</p>
+            <div class="step-dots" aria-hidden="true">${stepDots}</div>
+            <div class="step-card">
+              <div class="step-card__name">${escapeHtml(nameOf(stepMemberId))}</div>
+              <label class="step-card__input">
+                <span class="sr-only">Điểm ${escapeHtml(nameOf(stepMemberId))}</span>
+                <input type="number" name="score-step" step="1" inputmode="numeric" placeholder="0" value="${escapeHtml(String(stepValue))}" />
+              </label>
+            </div>
+            <div class="step-preview muted small">${stepPreview}</div>`;
 
   const titleBlock = renamingTitle
     ? `
@@ -317,13 +395,25 @@ function renderEditor(root, store, session, ctx) {
         <div class="layout-split__aside">
           <form id="round-form" class="stack-form score-entry ${isEditingRound ? 'score-entry--edit' : ''}">
             <h3 class="subhead">${isEditingRound ? `Sửa vòng ${editingRoundIdx + 1}` : 'Thêm vòng'}</h3>
-            <p class="muted small tip">Enter để chuyển ô / lưu. Ô trống = 0. Không lưu nếu tất cả là 0.</p>
-            <div class="score-inputs">${inputCells}</div>
+            <div class="tabs entry-mode-tabs" role="tablist" aria-label="Cách nhập điểm">
+              <button type="button" class="tab ${entryMode === 'all' ? 'is-active' : ''}" role="tab" aria-selected="${entryMode === 'all'}" data-entry-mode="all">Tất cả</button>
+              <button type="button" class="tab ${entryMode === 'step' ? 'is-active' : ''}" role="tab" aria-selected="${entryMode === 'step'}" data-entry-mode="step">Từng người</button>
+            </div>
+            ${entryMode === 'step' ? stepModeBody : allModeBody}
             <p id="round-error" class="form-error" hidden></p>
             <div class="btn-row">
-              <button type="submit" class="btn btn-primary ${isEditingRound ? '' : 'btn-block'}">
+              ${
+                entryMode === 'step' && stepIndex > 0
+                  ? `<button type="button" class="btn btn-ghost" id="step-prev">← Người trước</button>`
+                  : ''
+              }
+              ${
+                entryMode === 'step' && !isLastStep
+                  ? `<button type="button" class="btn btn-primary ${stepIndex === 0 ? 'btn-block' : ''}" id="step-next">Tiếp →</button>`
+                  : `<button type="submit" class="btn btn-primary ${isEditingRound || entryMode === 'all' || stepIndex === 0 ? (isEditingRound ? '' : 'btn-block') : ''}">
                 ${isEditingRound ? 'Xác nhận sửa' : 'Thêm vòng &amp; lưu'}
-              </button>
+              </button>`
+              }
               ${
                 isEditingRound
                   ? `<button type="button" class="btn btn-ghost" id="cancel-edit-round">Huỷ</button>`
@@ -367,10 +457,165 @@ function renderEditor(root, store, session, ctx) {
   `;
 
   const roundForm = /** @type {HTMLFormElement | null} */ (root.querySelector('#round-form'));
-  if (roundForm && !renamingTitle) {
-    wireScoreEnterNav(roundForm);
-    queueMicrotask(() => focusFirst(roundForm, 'input[type="number"]'));
+  const errEl = /** @type {HTMLElement | null} */ (root.querySelector('#round-error'));
+  const fail = (msg) => {
+    if (errEl) {
+      errEl.hidden = false;
+      errEl.textContent = msg;
+    }
+  };
+
+  /** @param {string} raw */
+  function parseScoreRaw(raw) {
+    const t = String(raw ?? '').trim();
+    if (t === '') return { ok: true, value: 0, empty: true };
+    const n = Number(t);
+    if (!Number.isFinite(n) || !Number.isInteger(n)) return { ok: false, value: 0, empty: false };
+    return { ok: true, value: n, empty: false };
   }
+
+  /** Read current visible field into stepDraft */
+  function captureStepCurrent() {
+    if (!roundForm || entryMode !== 'step') return true;
+    const input = /** @type {HTMLInputElement | null} */ (roundForm.querySelector('input[name="score-step"]'));
+    const raw = input?.value ?? '';
+    const parsed = parseScoreRaw(raw);
+    if (!parsed.ok) {
+      fail('Điểm phải là số nguyên hợp lệ.');
+      return false;
+    }
+    stepDraft[stepMemberId] = parsed.empty ? '' : String(parsed.value);
+    return true;
+  }
+
+  /** @returns {Record<string, number> | null} */
+  function collectScoresFromForm() {
+    if (!roundForm) return null;
+    /** @type {Record<string, number>} */
+    const scores = {};
+
+    if (entryMode === 'step') {
+      if (!captureStepCurrent()) return null;
+      for (const id of session.memberIds) {
+        const parsed = parseScoreRaw(stepDraft[id] ?? '');
+        if (!parsed.ok) {
+          fail('Điểm phải là số nguyên hợp lệ.');
+          return null;
+        }
+        scores[id] = parsed.value;
+      }
+    } else {
+      const fd = new FormData(roundForm);
+      for (const id of session.memberIds) {
+        const parsed = parseScoreRaw(String(fd.get(`score-${id}`) ?? ''));
+        if (!parsed.ok) {
+          fail('Điểm phải là số nguyên hợp lệ.');
+          return null;
+        }
+        scores[id] = parsed.value;
+        stepDraft[id] = parsed.empty ? '' : String(parsed.value);
+      }
+    }
+
+    if (session.memberIds.every((id) => scores[id] === 0)) {
+      fail('Không lưu vòng toàn 0 — nhập điểm ít nhất một người.');
+      return null;
+    }
+    return scores;
+  }
+
+  /**
+   * @param {Record<string, number>} scores
+   */
+  function saveScores(scores) {
+    if (isEditingRound && editingRoundIdx !== null) {
+      const roundNo = editingRoundIdx + 1;
+      if (!confirm(`Xác nhận sửa điểm vòng ${roundNo}?`)) return;
+      const { ok } = updateStore((s) => {
+        const target = s.scoreSessions.find((x) => x.id === session.id);
+        if (!target || !target.rounds[editingRoundIdx]) return;
+        target.rounds[editingRoundIdx] = { scores };
+        target.totals = calcTotals(target.rounds, target.memberIds);
+        target.updatedAt = nowIso();
+      });
+      if (!ok) return;
+      editingRoundIdx = null;
+      resetStepDraft(session.memberIds);
+      showToast(`Đã sửa vòng ${roundNo}.`);
+      ctx.onChange();
+      return;
+    }
+
+    const { ok } = updateStore((s) => {
+      const target = s.scoreSessions.find((x) => x.id === session.id);
+      if (!target) return;
+      target.rounds.push({ scores });
+      target.totals = calcTotals(target.rounds, target.memberIds);
+      target.updatedAt = nowIso();
+    });
+    if (!ok) return;
+    resetStepDraft(session.memberIds);
+    showToast('Đã thêm vòng.');
+    ctx.onChange();
+  }
+
+  if (roundForm && !renamingTitle) {
+    if (entryMode === 'all') {
+      wireScoreEnterNav(roundForm);
+      queueMicrotask(() => focusFirst(roundForm, 'input[type="number"]'));
+    } else {
+      const stepInput = /** @type {HTMLInputElement | null} */ (
+        roundForm.querySelector('input[name="score-step"]')
+      );
+      queueMicrotask(() => {
+        stepInput?.focus();
+        stepInput?.select();
+      });
+      stepInput?.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        if (isLastStep) {
+          roundForm.requestSubmit();
+          return;
+        }
+        if (!captureStepCurrent()) return;
+        stepIndex += 1;
+        ctx.onChange();
+      });
+    }
+  }
+
+  on(root, 'click', '[data-entry-mode]', (_e, btn) => {
+    const mode = btn.getAttribute('data-entry-mode');
+    if (mode !== 'all' && mode !== 'step') return;
+    if (entryMode === 'step') captureStepCurrent();
+    else if (roundForm) {
+      // sync all → step draft
+      const fd = new FormData(roundForm);
+      for (const id of session.memberIds) {
+        stepDraft[id] = String(fd.get(`score-${id}`) ?? '').trim();
+      }
+    }
+    entryMode = mode;
+    if (mode === 'step') stepIndex = 0;
+    ctx.onChange();
+  });
+
+  root.querySelector('#step-next')?.addEventListener('click', () => {
+    if (!captureStepCurrent()) return;
+    if (stepIndex < session.memberIds.length - 1) {
+      stepIndex += 1;
+      ctx.onChange();
+    }
+  });
+
+  root.querySelector('#step-prev')?.addEventListener('click', () => {
+    if (!captureStepCurrent()) return;
+    if (stepIndex > 0) {
+      stepIndex -= 1;
+      ctx.onChange();
+    }
+  });
 
   if (renamingTitle) {
     queueMicrotask(() => focusFirst(root, '#rename-form input[name="title"]'));
@@ -398,6 +643,7 @@ function renderEditor(root, store, session, ctx) {
   root.querySelector('#back-sessions')?.addEventListener('click', () => {
     editingRoundIdx = null;
     renamingTitle = false;
+    resetStepDraft(session.memberIds);
     ctx.navigate('#/scores');
   });
 
@@ -421,6 +667,7 @@ function renderEditor(root, store, session, ctx) {
 
   root.querySelector('#cancel-edit-round')?.addEventListener('click', () => {
     editingRoundIdx = null;
+    resetStepDraft(session.memberIds);
     ctx.onChange();
   });
 
@@ -431,6 +678,8 @@ function renderEditor(root, store, session, ctx) {
       return;
     }
     editingRoundIdx = idx;
+    const round = session.rounds[idx];
+    resetStepDraft(session.memberIds, round?.scores || null);
     ctx.onChange();
   });
 
@@ -447,67 +696,15 @@ function renderEditor(root, store, session, ctx) {
     if (!ok) return;
     if (editingRoundIdx === idx) editingRoundIdx = null;
     else if (editingRoundIdx !== null && editingRoundIdx > idx) editingRoundIdx -= 1;
+    resetStepDraft(session.memberIds);
     showToast('Đã xóa vòng.');
     ctx.onChange();
   });
 
   roundForm?.addEventListener('submit', (e) => {
     e.preventDefault();
-    const form = /** @type {HTMLFormElement} */ (e.target);
-    const fd = new FormData(form);
-    /** @type {Record<string, number>} */
-    const scores = {};
-    const err = /** @type {HTMLElement | null} */ (root.querySelector('#round-error'));
-    const fail = (msg) => {
-      if (err) {
-        err.hidden = false;
-        err.textContent = msg;
-      }
-    };
-
-    for (const id of session.memberIds) {
-      const raw = String(fd.get(`score-${id}`) ?? '').trim();
-      if (raw === '') {
-        scores[id] = 0;
-        continue;
-      }
-      const n = Number(raw);
-      if (!Number.isFinite(n) || !Number.isInteger(n)) {
-        return fail('Điểm phải là số nguyên hợp lệ.');
-      }
-      scores[id] = n;
-    }
-
-    if (session.memberIds.every((id) => scores[id] === 0)) {
-      return fail('Không lưu vòng toàn 0 — nhập điểm ít nhất một người.');
-    }
-
-    if (isEditingRound && editingRoundIdx !== null) {
-      const roundNo = editingRoundIdx + 1;
-      if (!confirm(`Xác nhận sửa điểm vòng ${roundNo}?`)) return;
-      const { ok } = updateStore((s) => {
-        const target = s.scoreSessions.find((x) => x.id === session.id);
-        if (!target || !target.rounds[editingRoundIdx]) return;
-        target.rounds[editingRoundIdx] = { scores };
-        target.totals = calcTotals(target.rounds, target.memberIds);
-        target.updatedAt = nowIso();
-      });
-      if (!ok) return;
-      editingRoundIdx = null;
-      showToast(`Đã sửa vòng ${roundNo}.`);
-      ctx.onChange();
-      return;
-    }
-
-    const { ok } = updateStore((s) => {
-      const target = s.scoreSessions.find((x) => x.id === session.id);
-      if (!target) return;
-      target.rounds.push({ scores });
-      target.totals = calcTotals(target.rounds, target.memberIds);
-      target.updatedAt = nowIso();
-    });
-    if (!ok) return;
-    showToast('Đã thêm vòng.');
-    ctx.onChange();
+    const scores = collectScoresFromForm();
+    if (!scores) return;
+    saveScores(scores);
   });
 }
