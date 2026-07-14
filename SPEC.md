@@ -192,20 +192,22 @@ Yêu cầu chung:
 }
 ```
 
-### Workflow (đề xuất)
+### Workflow
 
 File `.github/workflows/deploy-pages.yml`:
 
 - Trigger: push lên `main`.
-- Job: checkout → setup Node → `npm ci` → `npm run build`.
-- Deploy thư mục `dist` lên GitHub Pages (actions/upload-pages-artifact + deploy-pages, hoặc peaceiris/actions-gh-pages).
+- Job: checkout → `npm ci` → `npm run build` → đẩy `dist/` lên nhánh `gh-pages`.
 
 ### Bật Pages (thủ công một lần)
 
 1. Repo Settings → Pages.
-2. Source: **GitHub Actions** (nếu dùng workflow artifact).
-3. Đợi workflow xanh sau push `main`.
-4. URL: `https://thinhgjaa.github.io/score-deck/` (điều chỉnh theo owner/repo).
+2. Source: **Deploy from a branch**.
+3. Branch: **`gh-pages`** / folder **`/` (root)** — **không** chọn `main`.
+4. Đợi workflow xanh sau push `main`.
+5. URL: `https://thinhgjaa.github.io/score-deck/`.
+
+Nếu live HTML vẫn chứa `/src/main.js` thì Pages đang phục vụ nhánh `main` (sai).
 
 ## 10. Acceptance criteria (done khi)
 

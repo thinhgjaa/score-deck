@@ -29,11 +29,19 @@ npm run preview
 
 ## Deploy GitHub Pages
 
-1. Đảm bảo `vite.config.js` có `base: '/score-deck/'` (đúng tên repo).
-2. Commit cả `package-lock.json` (workflow dùng `npm ci`).
-3. Push lên `main` — Actions build & deploy.
-4. Repo → **Settings** → **Pages** → Source: **GitHub Actions**.
-5. URL: `https://<user>.github.io/score-deck/`.
+Site **phải** phục vụ bản Vite build (thư mục `dist`), không phải file nguồn trên `main`.
+
+### Cấu hình đúng (một lần)
+
+1. Push code lên `main` — workflow **Deploy GitHub Pages** sẽ build và đẩy lên nhánh `gh-pages`.
+2. Repo → **Settings** → **Pages**:
+   - **Source:** Deploy from a branch
+   - **Branch:** `gh-pages` · folder `/ (root)`
+   - bấm **Save**
+3. **Không** chọn branch `main` (chọn `main` = trang trắng + vòng xanh vì CSS/JS không load).
+4. Đợi ~1–2 phút, mở: `https://<user>.github.io/score-deck/` rồi hard refresh (`Ctrl+Shift+R`).
+
+Kiểm tra nhanh: View Source trang live phải có dòng dạng `/score-deck/assets/index-….js` — nếu vẫn thấy `/src/main.js` là đang deploy nhầm nhánh `main`.
 
 Data chỉ nằm trên từng máy (localStorage). Nên **Export JSON** trước khi xoá data hoặc đổi máy.
 ## License
