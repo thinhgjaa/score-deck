@@ -197,17 +197,16 @@ Yêu cầu chung:
 File `.github/workflows/deploy-pages.yml`:
 
 - Trigger: push lên `main`.
-- Job: checkout → `npm ci` → `npm run build` → đẩy `dist/` lên nhánh `gh-pages`.
+- Job: `npm ci` → `npm run build` → upload `dist` → `actions/deploy-pages`.
 
 ### Bật Pages (thủ công một lần)
 
 1. Repo Settings → Pages.
-2. Source: **Deploy from a branch**.
-3. Branch: **`gh-pages`** / folder **`/` (root)** — **không** chọn `main`.
-4. Đợi workflow xanh sau push `main`.
-5. URL: `https://thinhgjaa.github.io/score-deck/`.
+2. Source: **GitHub Actions**.
+3. Đợi workflow xanh sau push `main`.
+4. URL: `https://thinhgjaa.github.io/score-deck/`.
 
-Nếu live HTML vẫn chứa `/src/main.js` thì Pages đang phục vụ nhánh `main` (sai).
+View Source phải có `/score-deck/assets/…`. Không dùng Deploy from branch `main`.
 
 ## 10. Acceptance criteria (done khi)
 
