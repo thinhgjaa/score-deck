@@ -1,5 +1,6 @@
 import {
   createDebtNote,
+  createDebtSession,
   debtTitle,
   nowIso,
   sortByUpdatedDesc,
@@ -23,12 +24,15 @@ let editingId = null;
 /** @type {'open' | 'paid' | 'all'} */
 let filter = 'open';
 
+/** @type {{ title: string, memberIds: string[] }} */
+const sessionDraft = { title: '', memberIds: [] };
+
 /** Quick log draft — giữ người/hướng giữa các lần ghi liên tục */
 /** @type {{ direction: 'owe'|'owed', member: string, amount: string, note: string }} */
 const draft = { direction: 'owe', member: '', amount: '', note: '' };
 
-/** Chip gợi ý lúc chơi (VND) */
-const QUICK_AMOUNTS = [10000, 20000, 50000, 100000, 200000, 500000];
+/** Chip nhanh (VND): 2k–10k */
+const QUICK_AMOUNTS = [2000, 3000, 4000, 5000, 10000];
 
 /** Focus ô số tiền sau lần render tiếp theo */
 let pendingAmountFocus = false;
@@ -42,10 +46,16 @@ export function resetDebtsUiState() {
   draft.amount = '';
   draft.note = '';
   pendingAmountFocus = false;
+  sessionDraft.title = '';
+  sessionDraft.memberIds = [];
 }
 
-/** @param {string | null} id */
-export function setEditingDebt(id) {
+/**
+ * Open a note for edit (history). Navigates to its session when ctx given.
+ * @param {string | null} id
+ * @param {{ navigate?: (hash: string) => void } | null} [ctx]
+ */
+export function setEditingDebt(id, ctx = null) {
   editingId = id;
   if (id) {
     const note = loadStore().debtNotes.find((d) => d.id === id);
@@ -54,8 +64,13 @@ export function setEditingDebt(id) {
       draft.direction = note.direction === 'owed' ? 'owed' : 'owe';
       draft.amount = String(note.amount);
       draft.note = note.note || '';
+      if (ctx?.navigate && note.sessionId) {
+        ctx.navigate(`#/debts/${note.sessionId}`);
+        return;
+      }
     }
   }
+  if (ctx?.navigate && !id) ctx.navigate('#/debts');
 }
 
 /**
@@ -74,48 +89,203 @@ function openNetWith(memberId, debts) {
 /**
  * @param {HTMLElement} root
  * @param {{ onChange: () => void, navigate: (hash: string) => void }} ctx
- * @param {string | null} [debtId]
+ * @param {string | null} [sessionId]
  */
-export function renderDebts(root, ctx, debtId = null) {
+export function renderDebts(root, ctx, sessionId = null) {
   const store = loadStore();
+  const sessions = store.debtSessions || [];
+  const editingSessionId =
+    sessionId && sessions.some((s) => s.id === sessionId) ? sessionId : null;
 
-  if (debtId) {
-    const exists = store.debtNotes.some((d) => d.id === debtId);
-    if (!exists) {
-      ctx.navigate('#/debts');
+  if (sessionId && !editingSessionId) {
+    // Legacy deep-link: /#/debts/:noteId
+    const note = store.debtNotes.find((d) => d.id === sessionId);
+    if (note?.sessionId && sessions.some((s) => s.id === note.sessionId)) {
+      setEditingDebt(note.id);
+      ctx.navigate(`#/debts/${note.sessionId}`);
       return;
     }
-    if (editingId !== debtId) setEditingDebt(debtId);
+    ctx.navigate('#/debts');
+    return;
   }
 
-  const editing = editingId ? store.debtNotes.find((d) => d.id === editingId) : null;
+  const session = editingSessionId ? sessions.find((s) => s.id === editingSessionId) : null;
+  if (session) renderEditor(root, store, session, ctx);
+  else renderList(root, store, ctx);
+}
+
+/**
+ * @param {HTMLElement} root
+ * @param {ReturnType<typeof loadStore>} store
+ * @param {{ onChange: () => void, navigate: (hash: string) => void }} ctx
+ */
+function renderList(root, store, ctx) {
+  const names = memberNameMap(store.members);
+  const recent = sortByUpdatedDesc(store.debtSessions || []);
+
+  root.innerHTML = `
+    <section class="panel">
+      ${pageHeading('debts', 'Nợ tiền')}
+      <p class="muted">Tạo phiên chơi, chọn người rồi ghi nợ dần từng giao dịch.</p>
+      <div class="layout-split">
+        <div class="layout-split__aside">
+          ${
+            store.members.length < 1
+              ? `<p class="callout">Cần ít nhất 1 thành viên. <a class="inline-link" href="#/members">Thêm thành viên</a></p>`
+              : `
+          <form id="new-debt-session" class="stack-form">
+            <label>
+              Tiêu đề (tuỳ chọn)
+              <input name="title" type="text" placeholder="VD: Tối thứ 6" maxlength="60" value="${escapeHtml(sessionDraft.title)}" />
+            </label>
+            <fieldset>
+              <legend>Chọn người trong phiên (≥ 1)</legend>
+              <div class="check-grid">
+                ${store.members
+                  .map((m) => {
+                    const checked = sessionDraft.memberIds.includes(m.id) ? 'checked' : '';
+                    return `
+                  <label class="check">
+                    <input type="checkbox" name="member" value="${m.id}" ${checked} />
+                    <span>${escapeHtml(m.name)}</span>
+                  </label>`;
+                  })
+                  .join('')}
+              </div>
+            </fieldset>
+            <p id="debt-session-error" class="form-error" hidden></p>
+            <button type="submit" class="btn btn-primary btn-block">Tạo phiên nợ</button>
+          </form>`
+          }
+        </div>
+        <div class="layout-split__main">
+          <h3 class="subhead">Phiên gần đây</h3>
+          <ul class="list">
+            ${
+              recent.length === 0
+                ? `<li class="empty">Chưa có phiên nợ. Tạo phiên bên trái để bắt đầu ghi.</li>`
+                : recent
+                    .map((s) => {
+                      const notes = store.debtNotes.filter((d) => d.sessionId === s.id);
+                      const openN = notes.filter((d) => d.status === 'open').length;
+                      const { myOwe, theyOwe } = summarizeDebts(notes, store.members);
+                      const playerNames = s.memberIds.map((id) => names.get(id) || '?').join(', ');
+                      return `
+                  <li class="list-item list-item--stack">
+                    <div>
+                      <div class="list-item__name">${escapeHtml(s.title || 'Phiên không tên')}</div>
+                      <div class="muted small">${formatDateTime(s.updatedAt)} · ${escapeHtml(playerNames)}</div>
+                      <div class="muted small">${openN} còn nợ · tôi nợ ${formatVnd(myOwe)} · được nợ ${formatVnd(theyOwe)}</div>
+                    </div>
+                    <button type="button" class="btn btn-ghost" data-open="${s.id}">Mở</button>
+                  </li>`;
+                    })
+                    .join('')
+            }
+          </ul>
+        </div>
+      </div>
+    </section>
+  `;
+
+  const form = /** @type {HTMLFormElement | null} */ (root.querySelector('#new-debt-session'));
+
+  form?.addEventListener('input', (e) => {
+    const t = /** @type {HTMLElement} */ (e.target);
+    if (t instanceof HTMLInputElement && t.name === 'title') sessionDraft.title = t.value;
+  });
+
+  form?.addEventListener('change', (e) => {
+    const t = /** @type {HTMLElement} */ (e.target);
+    if (t instanceof HTMLInputElement && t.type === 'checkbox') {
+      const fd = new FormData(/** @type {HTMLFormElement} */ (form));
+      sessionDraft.memberIds = fd.getAll('member').map(String);
+    }
+  });
+
+  form?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const fd = new FormData(/** @type {HTMLFormElement} */ (form));
+    sessionDraft.title = String(fd.get('title') || '');
+    sessionDraft.memberIds = fd.getAll('member').map(String);
+    const err = /** @type {HTMLElement | null} */ (root.querySelector('#debt-session-error'));
+    if (sessionDraft.memberIds.length < 1) {
+      if (err) {
+        err.hidden = false;
+        err.textContent = 'Chọn ít nhất 1 thành viên.';
+      }
+      return;
+    }
+    const session = createDebtSession({
+      title: sessionDraft.title,
+      memberIds: sessionDraft.memberIds,
+    });
+    const { ok } = updateStore((s) => {
+      if (!s.debtSessions) s.debtSessions = [];
+      s.debtSessions.push(session);
+    });
+    if (!ok) return;
+    sessionDraft.title = '';
+    sessionDraft.memberIds = [];
+    showToast('Đã tạo phiên nợ.');
+    ctx.navigate(`#/debts/${session.id}`);
+  });
+
+  on(root, 'click', '[data-open]', (_e, btn) => {
+    const id = btn.getAttribute('data-open');
+    if (!id) return;
+    editingId = null;
+    draft.member = '';
+    draft.amount = '';
+    draft.note = '';
+    ctx.navigate(`#/debts/${id}`);
+  });
+}
+
+/**
+ * @param {HTMLElement} root
+ * @param {ReturnType<typeof loadStore>} store
+ * @param {typeof store.debtSessions[0]} session
+ * @param {{ onChange: () => void, navigate: (hash: string) => void }} ctx
+ */
+function renderEditor(root, store, session, ctx) {
   const names = memberNameMap(store.members);
   const nameOf = (id) => names.get(id) || '?';
+  const sessionNotes = store.debtNotes.filter((d) => d.sessionId === session.id);
+  const editing = editingId ? sessionNotes.find((d) => d.id === editingId) : null;
+  if (editingId && !editing) editingId = null;
 
-  const allDebts = sortByUpdatedDesc(store.debtNotes);
+  const allDebts = sortByUpdatedDesc(sessionNotes);
   const debts = filter === 'all' ? allDebts : allDebts.filter((d) => d.status === filter);
   const openCount = allDebts.filter((d) => d.status === 'open').length;
   const paidCount = allDebts.filter((d) => d.status === 'paid').length;
-  const { myOwe, theyOwe } = summarizeDebts(store.debtNotes, store.members);
+  const { myOwe, theyOwe } = summarizeDebts(sessionNotes, store.members);
 
-  const members = [...store.members].sort((a, b) =>
-    a.name.localeCompare(b.name, 'vi', { sensitivity: 'base' })
-  );
+  const members = store.members
+    .filter((m) => session.memberIds.includes(m.id))
+    .sort((a, b) => a.name.localeCompare(b.name, 'vi', { sensitivity: 'base' }));
 
   if (!draft.member && members.length === 1) draft.member = members[0].id;
+  if (draft.member && !session.memberIds.includes(draft.member)) draft.member = '';
 
   const selectedId = editing?.memberId || draft.member;
   const selectedName = selectedId ? nameOf(selectedId) : '';
-  const selectedNet = selectedId ? openNetWith(selectedId, store.debtNotes) : 0;
+  const selectedNet = selectedId ? openNetWith(selectedId, sessionNotes) : 0;
   const dir = editing?.direction || draft.direction;
-
   const amountDisplay = editing ? String(editing.amount) : draft.amount;
   const noteDisplay = editing ? editing.note || '' : draft.note;
 
   root.innerHTML = `
     <section class="panel debt-panel">
-      ${pageHeading('debts', 'Nợ tiền')}
-      <p class="muted">Ghi nhanh khi thiếu tiền lẻ — nhiều giao dịch liên tục với từng người.</p>
+      <div class="panel-header panel-header--row">
+        <button type="button" class="btn btn-ghost" id="back-debt-sessions">← Danh sách</button>
+        <div class="btn-row">
+          <button type="button" class="btn btn-ghost btn-sm" id="rename-debt-session">Đổi tên</button>
+          <button type="button" class="btn btn-danger btn-sm" id="delete-debt-session">Xóa phiên</button>
+        </div>
+      </div>
+      ${pageHeading('debts', escapeHtml(session.title || 'Phiên không tên'))}
+      <p class="muted small">${formatDateTime(session.createdAt)} · ${members.length} người · ${sessionNotes.length} giao dịch</p>
 
       <div class="summary-row">
         <div class="summary-chip net-neg">
@@ -130,21 +300,17 @@ export function renderDebts(root, ctx, debtId = null) {
 
       ${
         members.length === 0
-          ? `<p class="callout">Thêm thành viên trước — <a class="inline-link" href="#/members">sang tab Thành viên</a>, rồi quay lại ghi nợ lúc chơi.</p>`
+          ? `<p class="callout">Phiên không còn thành viên hợp lệ.</p>`
           : `
-      <h3 class="subhead">Chọn người</h3>
+      <h3 class="subhead">Chọn người giao dịch</h3>
       <div class="person-grid" role="group" aria-label="Chọn người">
         ${members
           .map((m) => {
-            const net = openNetWith(m.id, store.debtNotes);
+            const net = openNetWith(m.id, sessionNotes);
             const active = selectedId === m.id ? 'is-active' : '';
             const netCls = net > 0 ? 'net-pos' : net < 0 ? 'net-neg' : 'net-zero';
             const netLabel =
-              net === 0
-                ? 'Hòa'
-                : net > 0
-                  ? `+${formatVnd(net)}`
-                  : formatVnd(net);
+              net === 0 ? 'Hòa' : net > 0 ? `+${formatVnd(net)}` : formatVnd(net);
             return `
             <button type="button" class="person-chip ${active}" data-pick-person="${m.id}" aria-pressed="${selectedId === m.id}">
               <span class="person-chip__name">${escapeHtml(m.name)}</span>
@@ -160,7 +326,7 @@ export function renderDebts(root, ctx, debtId = null) {
             <div class="debt-composer__title">
               ${
                 editing
-                  ? `Sửa giao dịch`
+                  ? 'Sửa giao dịch'
                   : selectedId
                     ? `Ghi với ${escapeHtml(selectedName)}`
                     : 'Chọn người để ghi'
@@ -168,7 +334,7 @@ export function renderDebts(root, ctx, debtId = null) {
             </div>
             ${
               selectedId && !editing
-                ? `<div class="muted small">Số dư: ${
+                ? `<div class="muted small">Số dư phiên: ${
                     selectedNet === 0
                       ? 'hòa'
                       : selectedNet > 0
@@ -199,14 +365,14 @@ export function renderDebts(root, ctx, debtId = null) {
         <div class="amount-chips" aria-label="Số nhanh">
           ${QUICK_AMOUNTS.map(
             (n) =>
-              `<button type="button" class="chip" data-chip="${n}" ${selectedId ? '' : 'disabled'}>${formatVnd(n).replace(' ₫', '')}</button>`
+              `<button type="button" class="chip" data-chip="${n}" ${selectedId ? '' : 'disabled'}>${n / 1000}k</button>`
           ).join('')}
           <button type="button" class="chip chip-clear" data-chip="0" ${selectedId ? '' : 'disabled'}>Xóa số</button>
         </div>
 
         <label class="amount-field">
           Số tiền (VND)
-          <input name="amount" type="text" inputmode="numeric" placeholder="50.000" required value="${escapeHtml(amountDisplay)}" ${selectedId ? '' : 'disabled'} />
+          <input name="amount" type="text" inputmode="numeric" placeholder="5.000" required value="${escapeHtml(amountDisplay)}" ${selectedId ? '' : 'disabled'} />
         </label>
 
         <details class="note-details" ${noteDisplay ? 'open' : ''}>
@@ -234,7 +400,7 @@ export function renderDebts(root, ctx, debtId = null) {
       <ul class="list" id="debt-list">
         ${
           debts.length === 0
-            ? `<li class="empty">Chưa có giao dịch${filter === 'open' ? ' còn nợ' : ''}.</li>`
+            ? `<li class="empty">Chưa có giao dịch${filter === 'open' ? ' còn nợ' : ''} trong phiên.</li>`
             : debts
                 .map(
                   (d) => `
@@ -268,9 +434,6 @@ export function renderDebts(root, ctx, debtId = null) {
   const amountInput = /** @type {HTMLInputElement | null} */ (
     root.querySelector('#debt-quick input[name="amount"]')
   );
-  const noteInput = /** @type {HTMLInputElement | null} */ (
-    root.querySelector('#debt-quick input[name="note"]')
-  );
 
   const syncDraftFromForm = () => {
     if (!form || editingId) return;
@@ -296,14 +459,48 @@ export function renderDebts(root, ctx, debtId = null) {
     }
   });
 
+  root.querySelector('#back-debt-sessions')?.addEventListener('click', () => {
+    editingId = null;
+    ctx.navigate('#/debts');
+  });
+
+  root.querySelector('#rename-debt-session')?.addEventListener('click', () => {
+    const next = prompt('Tên phiên nợ', session.title || '');
+    if (next === null) return;
+    const title = next.trim();
+    const { ok } = updateStore((s) => {
+      const target = (s.debtSessions || []).find((x) => x.id === session.id);
+      if (!target) return;
+      target.title = title;
+      target.updatedAt = nowIso();
+    });
+    if (!ok) return;
+    showToast(title ? 'Đã đổi tên phiên.' : 'Đã bỏ tên phiên.');
+    ctx.onChange();
+  });
+
+  root.querySelector('#delete-debt-session')?.addEventListener('click', () => {
+    const label = session.title || 'Phiên không tên';
+    if (!confirm(`Xóa “${label}” và toàn bộ giao dịch trong phiên?`)) return;
+    const { ok } = updateStore((s) => {
+      s.debtSessions = (s.debtSessions || []).filter((x) => x.id !== session.id);
+      s.debtNotes = s.debtNotes.filter((d) => d.sessionId !== session.id);
+    });
+    if (!ok) return;
+    editingId = null;
+    showToast('Đã xóa phiên nợ.');
+    ctx.navigate('#/debts');
+  });
+
   on(root, 'click', '[data-pick-person]', (_e, btn) => {
     const id = btn.getAttribute('data-pick-person');
     if (!id) return;
     editingId = null;
     draft.member = id;
     pendingAmountFocus = true;
-    ctx.navigate('#/debts');
+    ctx.onChange();
   });
+
   on(root, 'click', '[data-chip]', (_e, btn) => {
     if (!selectedId || !amountInput) return;
     const n = Number(btn.getAttribute('data-chip'));
@@ -313,7 +510,6 @@ export function renderDebts(root, ctx, debtId = null) {
       amountInput.focus();
       return;
     }
-    // Chạm chip: nếu đang trống thì gán; nếu đã có số thì cộng thêm (ghi liên tục trong một lần nhập)
     const current = parseAmount(amountInput.value) || 0;
     const next = current > 0 ? current + n : n;
     amountInput.value = formatVnd(next).replace(' ₫', '');
@@ -328,27 +524,29 @@ export function renderDebts(root, ctx, debtId = null) {
 
   root.querySelector('#cancel-edit')?.addEventListener('click', () => {
     editingId = null;
-    ctx.navigate('#/debts');
+    ctx.onChange();
   });
 
   root.querySelector('#settle-btn')?.addEventListener('click', () => {
     if (!selectedId) return;
     const name = nameOf(selectedId);
-    const net = openNetWith(selectedId, loadStore().debtNotes);
+    const net = openNetWith(selectedId, loadStore().debtNotes.filter((d) => d.sessionId === session.id));
     if (net === 0) return;
     const msg =
       net > 0
-        ? `Tất toán với ${name}? Họ đang nợ bạn ${formatVnd(net)} — đánh dấu hết giao dịch mở.`
-        : `Tất toán với ${name}? Bạn đang nợ họ ${formatVnd(Math.abs(net))} — đánh dấu hết giao dịch mở.`;
+        ? `Tất toán với ${name}? Họ đang nợ bạn ${formatVnd(net)} — đánh dấu hết giao dịch mở trong phiên.`
+        : `Tất toán với ${name}? Bạn đang nợ họ ${formatVnd(Math.abs(net))} — đánh dấu hết giao dịch mở trong phiên.`;
     if (!confirm(msg)) return;
     const { ok } = updateStore((s) => {
       const now = nowIso();
       for (const d of s.debtNotes) {
-        if (d.memberId === selectedId && d.status === 'open') {
+        if (d.sessionId === session.id && d.memberId === selectedId && d.status === 'open') {
           d.status = 'paid';
           d.updatedAt = now;
         }
       }
+      const target = (s.debtSessions || []).find((x) => x.id === session.id);
+      if (target) target.updatedAt = now;
     });
     if (!ok) return;
     showToast(`Đã tất toán với ${name}.`);
@@ -384,6 +582,8 @@ export function renderDebts(root, ctx, debtId = null) {
         target.amount = amount;
         target.note = note;
         target.updatedAt = nowIso();
+        const sess = (s.debtSessions || []).find((x) => x.id === session.id);
+        if (sess) sess.updatedAt = nowIso();
       });
       if (!ok) return;
       editingId = null;
@@ -392,17 +592,24 @@ export function renderDebts(root, ctx, debtId = null) {
       draft.amount = '';
       draft.note = '';
       showToast('Đã sửa giao dịch.');
-      ctx.navigate('#/debts');
+      ctx.onChange();
       return;
     }
 
     const { ok } = updateStore((s) => {
       s.debtNotes.push(
-        createDebtNote({ memberId: selectedId, direction, amount, note })
+        createDebtNote({
+          sessionId: session.id,
+          memberId: selectedId,
+          direction,
+          amount,
+          note,
+        })
       );
+      const sess = (s.debtSessions || []).find((x) => x.id === session.id);
+      if (sess) sess.updatedAt = nowIso();
     });
     if (!ok) return;
-    // Giữ người + hướng để ghi tiếp; chỉ xóa số tiền
     draft.member = selectedId;
     draft.direction = direction;
     draft.amount = '';
@@ -423,7 +630,9 @@ export function renderDebts(root, ctx, debtId = null) {
 
     if (action === 'edit') {
       setEditingDebt(id);
-      ctx.navigate(`#/debts/${id}`);
+      pendingAmountFocus = true;
+      ctx.onChange();
+      queueMicrotask(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
       return;
     }
 
@@ -436,6 +645,8 @@ export function renderDebts(root, ctx, debtId = null) {
         d.status = d.status === 'paid' ? 'open' : 'paid';
         d.updatedAt = nowIso();
         next = d.status;
+        const sess = (s.debtSessions || []).find((x) => x.id === session.id);
+        if (sess) sess.updatedAt = nowIso();
       });
       if (!ok) return;
       showToast(next === 'paid' ? 'Đã trả xong giao dịch.' : 'Đã mở lại giao dịch.');
@@ -447,11 +658,13 @@ export function renderDebts(root, ctx, debtId = null) {
       if (!confirm('Xóa giao dịch này?')) return;
       const { ok } = updateStore((s) => {
         s.debtNotes = s.debtNotes.filter((d) => d.id !== id);
+        const sess = (s.debtSessions || []).find((x) => x.id === session.id);
+        if (sess) sess.updatedAt = nowIso();
       });
       if (!ok) return;
       if (editingId === id) editingId = null;
       showToast('Đã xóa giao dịch.');
-      ctx.navigate('#/debts');
+      ctx.onChange();
     }
   });
 }

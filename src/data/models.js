@@ -18,12 +18,13 @@ export function sortByUpdatedDesc(items) {
   );
 }
 
-/** @returns {{ appMeta: { version: number }, members: any[], scoreSessions: any[], debtNotes: any[] }} */
+/** @returns {{ appMeta: { version: number }, members: any[], scoreSessions: any[], debtSessions: any[], debtNotes: any[] }} */
 export function emptyStore() {
   return {
-    appMeta: { version: 2 },
+    appMeta: { version: 3 },
     members: [],
     scoreSessions: [],
+    debtSessions: [],
     debtNotes: [],
   };
 }
@@ -70,12 +71,27 @@ export function createScoreSession(input) {
 }
 
 /**
- * @param {{ memberId: string, direction: 'owe'|'owed', amount: number, note?: string, status?: 'open'|'paid' }} input
+ * @param {{ title?: string, memberIds: string[] }} input
+ */
+export function createDebtSession(input) {
+  const now = nowIso();
+  return {
+    id: createId(),
+    title: (input.title || '').trim(),
+    memberIds: [...input.memberIds],
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+/**
+ * @param {{ sessionId: string, memberId: string, direction: 'owe'|'owed', amount: number, note?: string, status?: 'open'|'paid' }} input
  */
 export function createDebtNote(input) {
   const now = nowIso();
   return {
     id: createId(),
+    sessionId: input.sessionId,
     memberId: input.memberId,
     direction: input.direction === 'owed' ? 'owed' : 'owe',
     amount: input.amount,
@@ -106,11 +122,31 @@ export function normalizeDebtNote(raw) {
 
   return {
     id: typeof raw.id === 'string' ? raw.id : createId(),
+    sessionId: typeof raw.sessionId === 'string' ? raw.sessionId : '',
     memberId,
     direction,
     amount: Math.round(amount),
     note: typeof raw.note === 'string' ? raw.note : '',
     status: raw.status === 'paid' ? 'paid' : 'open',
+    createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : nowIso(),
+    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : nowIso(),
+  };
+}
+
+/**
+ * @param {unknown} raw
+ */
+export function normalizeDebtSession(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  if (typeof raw.id !== 'string') return null;
+  const memberIds = Array.isArray(raw.memberIds)
+    ? raw.memberIds.filter((id) => typeof id === 'string')
+    : [];
+  if (memberIds.length < 1) return null;
+  return {
+    id: raw.id,
+    title: typeof raw.title === 'string' ? raw.title : '',
+    memberIds,
     createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : nowIso(),
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : nowIso(),
   };

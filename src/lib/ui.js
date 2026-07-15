@@ -1,4 +1,5 @@
-let timer = 0;
+import Toastify from 'toastify-js';
+import 'toastify-js/src/toastify.css';
 
 const dateFmt = new Intl.DateTimeFormat('vi-VN', {
   dateStyle: 'short',
@@ -7,20 +8,30 @@ const dateFmt = new Intl.DateTimeFormat('vi-VN', {
 
 /** @param {string} message @param {'ok'|'err'} [kind] */
 export function showToast(message, kind = 'ok') {
-  const el = document.getElementById('toast');
-  if (!el) return;
-  el.hidden = false;
-  el.textContent = '';
-  // Force SR announcement on repeated same message
-  requestAnimationFrame(() => {
-    el.textContent = message;
-  });
-  el.classList.toggle('toast--err', kind === 'err');
-  el.classList.toggle('toast--ok', kind === 'ok');
-  clearTimeout(timer);
-  timer = window.setTimeout(() => {
-    el.hidden = true;
-  }, 2800);
+  const isErr = kind === 'err';
+  Toastify({
+    text: message,
+    duration: 2800,
+    gravity: 'bottom',
+    position: 'center',
+    stopOnFocus: true,
+    close: false,
+    className: isErr ? 'toastify-score-deck toastify-score-deck--err' : 'toastify-score-deck toastify-score-deck--ok',
+    style: {
+      background: isErr
+        ? 'linear-gradient(135deg, #5a2a24 0%, #3d1a16 100%)'
+        : 'linear-gradient(135deg, #1e3d2c 0%, #142820 100%)',
+      color: isErr ? '#ffc9c0' : '#eef5ea',
+      border: isErr ? '1px solid rgba(239, 138, 120, 0.45)' : '1px solid rgba(224, 180, 90, 0.4)',
+      borderRadius: '14px',
+      boxShadow: '0 14px 32px rgba(0, 0, 0, 0.35)',
+      fontFamily: "'Be Vietnam Pro', system-ui, sans-serif",
+      fontWeight: '600',
+      fontSize: '0.92rem',
+      padding: '0.85rem 1.15rem',
+      maxWidth: 'min(92vw, 360px)',
+    },
+  }).showToast();
 }
 
 /** @param {string} iso */

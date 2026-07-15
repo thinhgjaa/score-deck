@@ -70,18 +70,18 @@ Yêu cầu UI tối thiểu:
 
 ### 4.2 Debt note (Nợ tiền)
 
-Thiết kế cho lúc chơi bài / thiếu tiền lẻ: ghi **nhiều giao dịch liên tục** với từng người.
+Luồng theo **phiên**:
 
-Luồng nhanh:
+1. Thêm thành viên → tạo **phiên nợ** (chọn ≥ 1 người).
+2. Trong phiên: chọn người → **Tôi nợ họ** / **Họ nợ tôi**.
+3. Chip nhanh **2k / 3k / 4k / 5k / 10k** (chạm thêm = cộng dồn) hoặc nhập tay → **Ghi giao dịch**.
+4. Ghi liên tục; giữ người + hướng; chỉ reset số tiền.
+5. **Tất toán** người đang chọn trong phiên (confirm).
+6. Deep-link: `#/debts/<sessionId>`.
 
-1. Chọn **người** (ô lưới hiện số dư đang mở với người đó).
-2. Chọn **Tôi nợ họ** / **Họ nợ tôi**.
-3. Chạm chip số tiền (10k–500k; chạm thêm = cộng dồn) hoặc nhập tay → **Ghi giao dịch**.
-4. Giữ nguyên người + hướng để ghi tiếp; chỉ reset số tiền.
-5. **Tất toán** với người đang chọn: đánh dấu hết giao dịch `open` của người đó thành `paid` (có confirm).
-6. Mỗi lần ghi là một dòng lịch sử; có thể sửa / đánh dấu đã trả / xóa từng giao dịch.
+### Toast
 
-Ghi chú tuỳ chọn (thu gọn). Filter: còn nợ / đã trả / tất cả.
+Thông báo dùng thư viện **Toastify**.
 
 ## 5. Thành viên dùng chung
 
@@ -129,13 +129,23 @@ Hình dạng root object:
       "updatedAt": "ISO-8601"
     }
   ],
+  "debtSessions": [
+    {
+      "id": "uuid",
+      "title": "Tối thứ 6",
+      "memberIds": ["uuid1", "uuid2"],
+      "createdAt": "ISO-8601",
+      "updatedAt": "ISO-8601"
+    }
+  ],
   "debtNotes": [
     {
       "id": "uuid",
+      "sessionId": "uuid",
       "memberId": "uuid1",
       "direction": "owe",
-      "amount": 50000,
-      "note": "Tiền cafe",
+      "amount": 5000,
+      "note": "Tiền lẻ",
       "status": "open",
       "createdAt": "ISO-8601",
       "updatedAt": "ISO-8601"

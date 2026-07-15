@@ -677,31 +677,13 @@ legend {
   opacity: 0.9;
 }
 
-.toast {
-  position: fixed;
-  left: 50%;
-  bottom: calc(var(--nav-h) + var(--safe-bottom) + 0.75rem);
-  transform: translateX(-50%);
-  z-index: 40;
-  max-width: min(92vw, 420px);
-  padding: 0.8rem 1.05rem;
-  border-radius: 12px;
-  font-size: 0.9rem;
-  font-weight: 500;
-  box-shadow: var(--shadow);
-  animation: riseIn 0.22s ease;
+.toastify-score-deck {
+  z-index: 80 !important;
+  bottom: calc(var(--nav-h) + var(--safe-bottom) + 0.85rem) !important;
 }
 
-.toast--ok {
-  background: #183528;
-  color: var(--ok);
-  border: 1px solid rgba(126, 217, 164, 0.35);
-}
-
-.toast--err {
-  background: #3a1d1a;
-  color: var(--danger);
-  border: 1px solid rgba(239, 138, 120, 0.4);
+.toastify-score-deck .toast-close {
+  display: none;
 }
 
 .rank-strip {
@@ -1149,7 +1131,7 @@ legend {
 
 @media (prefers-reduced-motion: reduce) {
   .view,
-  .toast,
+  .toastify,
   .btn,
   .app-nav a.is-active {
     animation: none !important;
@@ -1181,8 +1163,8 @@ legend {
     grid-template-columns: repeat(3, 1fr);
   }
 
-  .toast {
-    bottom: calc(var(--nav-h) + var(--safe-bottom) + 1rem);
+  .toastify-score-deck {
+    bottom: calc(var(--nav-h) + var(--safe-bottom) + 1rem) !important;
   }
 }
 
@@ -1297,11 +1279,11 @@ legend {
     grid-template-columns: repeat(2, 1fr);
   }
 
-  .toast {
-    left: auto;
-    right: 1.75rem;
-    transform: none;
-    bottom: 1.75rem;
+  .toastify-score-deck {
+    left: auto !important;
+    right: 1.75rem !important;
+    transform: none !important;
+    bottom: 1.75rem !important;
   }
 
   .rank-strip {

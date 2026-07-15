@@ -1,4 +1,10 @@
-import { calcTotals, emptyStore, normalizeDebtNote } from '../data/models.js';
+import {
+  calcTotals,
+  createDebtSession,
+  emptyStore,
+  normalizeDebtNote,
+  normalizeDebtSession,
+} from '../data/models.js';
 
 export const STORAGE_KEY = 'score-deck:v1';
 
@@ -87,11 +93,38 @@ function normalizeSession(s) {
 
 /** @returns {ReturnType<typeof emptyStore>} */
 function hydrateFromParsed(parsed) {
+  const members = parsed.members.map(normalizeMember).filter(Boolean);
+  const scoreSessions = parsed.scoreSessions.map(normalizeSession).filter(Boolean);
+  let debtSessions = Array.isArray(parsed.debtSessions)
+    ? parsed.debtSessions.map(normalizeDebtSession).filter(Boolean)
+    : [];
+  let debtNotes = parsed.debtNotes.map(normalizeDebtNote).filter(Boolean);
+
+  const sessionIds = new Set(debtSessions.map((s) => s.id));
+  const orphans = debtNotes.filter((d) => !d.sessionId || !sessionIds.has(d.sessionId));
+  if (orphans.length) {
+    const memberIds = [...new Set(orphans.map((d) => d.memberId))];
+    const fallbackIds =
+      memberIds.length > 0 ? memberIds : members.slice(0, 1).map((m) => m.id);
+    if (fallbackIds.length >= 1) {
+      const legacy = createDebtSession({
+        title: 'Nợ cũ',
+        memberIds: fallbackIds,
+      });
+      debtSessions = [legacy, ...debtSessions];
+      const lid = legacy.id;
+      debtNotes = debtNotes.map((d) =>
+        !d.sessionId || !sessionIds.has(d.sessionId) ? { ...d, sessionId: lid } : d
+      );
+    }
+  }
+
   return {
-    appMeta: { version: 2, ...(parsed.appMeta || {}) },
-    members: parsed.members.map(normalizeMember).filter(Boolean),
-    scoreSessions: parsed.scoreSessions.map(normalizeSession).filter(Boolean),
-    debtNotes: parsed.debtNotes.map(normalizeDebtNote).filter(Boolean),
+    appMeta: { version: 3, ...(parsed.appMeta || {}) },
+    members,
+    scoreSessions,
+    debtSessions,
+    debtNotes,
   };
 }
 
@@ -202,15 +235,18 @@ export function parseImportJson(jsonText) {
     }
     const rawMembers = parsed.members.length;
     const rawSessions = parsed.scoreSessions.length;
+    const rawDebtSessions = Array.isArray(parsed.debtSessions) ? parsed.debtSessions.length : 0;
     const rawDebts = parsed.debtNotes.length;
     const store = hydrateFromParsed(parsed);
     /** @type {string[]} */
     const warnings = [];
     const dropM = rawMembers - store.members.length;
     const dropS = rawSessions - store.scoreSessions.length;
+    const dropDs = rawDebtSessions > 0 ? rawDebtSessions - store.debtSessions.length : 0;
     const dropD = rawDebts - store.debtNotes.length;
     if (dropM > 0) warnings.push(`${dropM} thành viên`);
     if (dropS > 0) warnings.push(`${dropS} phiên điểm`);
+    if (dropDs > 0) warnings.push(`${dropDs} phiên nợ`);
     if (dropD > 0) warnings.push(`${dropD} ghi nợ`);
     return { ok: true, store, warnings };
   } catch {
@@ -243,8 +279,9 @@ export function downloadBackup() {
  */
 export function memberIsUsed(store, memberId) {
   const inScores = store.scoreSessions.some((s) => s.memberIds?.includes(memberId));
+  const inDebtSessions = (store.debtSessions || []).some((s) => s.memberIds?.includes(memberId));
   const inDebts = store.debtNotes.some((d) => d.memberId === memberId);
-  return inScores || inDebts;
+  return inScores || inDebtSessions || inDebts;
 }
 
 /**

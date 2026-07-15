@@ -1,4 +1,4 @@
-import { debtTitle, sortByUpdatedDesc } from '../data/models.js';
+import { sortByUpdatedDesc, summarizeDebts } from '../data/models.js';
 import { pageHeading } from '../lib/icons.js';
 import {
   clearStore,
@@ -10,14 +10,7 @@ import {
   updateStore,
 } from '../lib/storage.js';
 import { formatVnd } from '../lib/money.js';
-import {
-  directionBadge,
-  escapeHtml,
-  formatDateTime,
-  on,
-  showToast,
-  statusBadge,
-} from '../lib/ui.js';
+import { escapeHtml, formatDateTime, on, showToast } from '../lib/ui.js';
 import { resetScoresUiState, setEditingScoreSession } from './scores.js';
 import { resetDebtsUiState, setEditingDebt } from './debts.js';
 import { resetMembersUiState } from './members.js';
@@ -46,7 +39,7 @@ export function renderHistory(root, ctx) {
   const names = memberNameMap(store.members);
   const nameOf = (id) => names.get(id) || '?';
   const sessions = sortByUpdatedDesc(store.scoreSessions);
-  const debts = sortByUpdatedDesc(store.debtNotes);
+  const debtSessions = sortByUpdatedDesc(store.debtSessions || []);
 
   root.innerHTML = `
     <section class="panel">
@@ -54,7 +47,7 @@ export function renderHistory(root, ctx) {
       <p class="muted">Xem lại, mở chi tiết hoặc dọn dữ liệu máy này.</p>
       <div class="tabs" role="tablist" aria-label="Loại lịch sử">
         <button type="button" class="tab ${tab === 'scores' ? 'is-active' : ''}" role="tab" aria-selected="${tab === 'scores'}" aria-controls="history-panel" id="tab-scores" data-tab="scores">Phiên điểm (${sessions.length})</button>
-        <button type="button" class="tab ${tab === 'debts' ? 'is-active' : ''}" role="tab" aria-selected="${tab === 'debts'}" aria-controls="history-panel" id="tab-debts" data-tab="debts">Nợ tiền (${debts.length})</button>
+        <button type="button" class="tab ${tab === 'debts' ? 'is-active' : ''}" role="tab" aria-selected="${tab === 'debts'}" aria-controls="history-panel" id="tab-debts" data-tab="debts">Phiên nợ (${debtSessions.length})</button>
       </div>
 
       <div class="tab-panel" id="history-panel" role="tabpanel" aria-labelledby="${tab === 'scores' ? 'tab-scores' : 'tab-debts'}">
@@ -82,28 +75,27 @@ export function renderHistory(root, ctx) {
                     </li>`;
                   })
                   .join('')}</ul>`
-            : debts.length === 0
-              ? `<p class="empty">Chưa có ghi nợ. <a class="inline-link" href="#/debts">Ghi giao dịch</a></p>`
-              : `<ul class="list">${debts
-                  .map(
-                    (d) => `
-                    <li class="list-item list-item--stack" data-debt-id="${d.id}">
+            : debtSessions.length === 0
+              ? `<p class="empty">Chưa có phiên nợ. <a class="inline-link" href="#/debts">Tạo phiên nợ</a></p>`
+              : `<ul class="list">${debtSessions
+                  .map((s) => {
+                    const notes = store.debtNotes.filter((d) => d.sessionId === s.id);
+                    const openN = notes.filter((d) => d.status === 'open').length;
+                    const { myOwe, theyOwe } = summarizeDebts(notes, store.members);
+                    const playerNames = s.memberIds.map((id) => nameOf(id)).join(', ');
+                    return `
+                    <li class="list-item list-item--stack" data-debt-session-id="${s.id}">
                       <div>
-                        <div class="list-item__name">${escapeHtml(debtTitle(d, nameOf))}</div>
-                        <div class="amount">${formatVnd(d.amount)}</div>
-                        <div class="muted small">
-                          ${directionBadge(d.direction)}
-                          ${statusBadge(d.status)}
-                          ${formatDateTime(d.updatedAt)}
-                          ${d.note ? ` · ${escapeHtml(d.note)}` : ''}
-                        </div>
+                        <div class="list-item__name">${escapeHtml(s.title || 'Phiên không tên')}</div>
+                        <div class="muted small">${formatDateTime(s.updatedAt)} · ${escapeHtml(playerNames)}</div>
+                        <div class="muted small">${notes.length} giao dịch · ${openN} còn nợ · tôi nợ ${formatVnd(myOwe)} · được nợ ${formatVnd(theyOwe)}</div>
                       </div>
                       <div class="list-item__actions">
                         <button type="button" class="btn btn-ghost" data-action="open-debt">Chi tiết</button>
                         <button type="button" class="btn btn-danger" data-action="del-debt">Xóa</button>
                       </div>
-                    </li>`
-                  )
+                    </li>`;
+                  })
                   .join('')}</ul>`
         }
       </div>
@@ -131,7 +123,9 @@ export function renderHistory(root, ctx) {
   on(root, 'click', '#history-panel button[data-action]', (_e, btn) => {
     const action = btn.getAttribute('data-action');
     const scoreId = btn.closest('[data-score-id]')?.getAttribute('data-score-id');
-    const debtId = btn.closest('[data-debt-id]')?.getAttribute('data-debt-id');
+    const debtSessionId = btn
+      .closest('[data-debt-session-id]')
+      ?.getAttribute('data-debt-session-id');
 
     if (action === 'open-score' && scoreId) {
       ctx.navigate(`#/scores/${scoreId}`);
@@ -147,18 +141,19 @@ export function renderHistory(root, ctx) {
       ctx.onChange();
       return;
     }
-    if (action === 'open-debt' && debtId) {
-      setEditingDebt(debtId);
-      ctx.navigate(`#/debts/${debtId}`);
+    if (action === 'open-debt' && debtSessionId) {
+      setEditingDebt(null);
+      ctx.navigate(`#/debts/${debtSessionId}`);
       return;
     }
-    if (action === 'del-debt' && debtId) {
-      if (!confirm('Xóa ghi nợ này?')) return;
+    if (action === 'del-debt' && debtSessionId) {
+      if (!confirm('Xóa phiên nợ và toàn bộ giao dịch trong phiên?')) return;
       const { ok } = updateStore((s) => {
-        s.debtNotes = s.debtNotes.filter((x) => x.id !== debtId);
+        s.debtSessions = (s.debtSessions || []).filter((x) => x.id !== debtSessionId);
+        s.debtNotes = s.debtNotes.filter((x) => x.sessionId !== debtSessionId);
       });
       if (!ok) return;
-      showToast('Đã xóa ghi nợ.');
+      showToast('Đã xóa phiên nợ.');
       ctx.onChange();
     }
   });

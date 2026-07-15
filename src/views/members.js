@@ -37,7 +37,7 @@ export function renderMembers(root, ctx) {
           <p id="member-error" class="form-error" hidden></p>
           ${
             members.length >= 2
-              ? `<p class="muted small tip">Đủ người rồi — <a class="inline-link" href="#/scores">tạo phiên điểm</a> hoặc <a class="inline-link" href="#/debts">ghi nợ</a>.</p>`
+              ? `<p class="muted small tip">Đủ người rồi — <a class="inline-link" href="#/scores">tạo phiên điểm</a> hoặc <a class="inline-link" href="#/debts">tạo phiên nợ</a>.</p>`
               : members.length === 1
                 ? `<p class="muted small tip">Thêm thêm ít nhất 1 người nữa để tạo phiên điểm.</p>`
                 : ''
