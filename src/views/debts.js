@@ -276,9 +276,19 @@ function renderEditor(root, store, session, ctx) {
   if (!draft.member && members.length === 1) draft.member = members[0].id;
   if (draft.member && !session.memberIds.includes(draft.member)) draft.member = '';
 
+  // Open balance per member in one pass instead of scanning notes per person
+  /** @type {Map<string, number>} */
+  const netByMember = new Map();
+  for (const d of sessionNotes) {
+    if (d.status !== 'open') continue;
+    const delta = d.direction === 'owed' ? d.amount : -d.amount;
+    netByMember.set(d.memberId, (netByMember.get(d.memberId) || 0) + delta);
+  }
+  const netOf = (id) => netByMember.get(id) || 0;
+
   const selectedId = editing?.memberId || draft.member;
   const selectedName = selectedId ? nameOf(selectedId) : '';
-  const selectedNet = selectedId ? openNetWith(selectedId, sessionNotes) : 0;
+  const selectedNet = selectedId ? netOf(selectedId) : 0;
   const dir = editing?.direction || draft.direction;
   const amountDisplay = editing ? String(editing.amount) : draft.amount;
   const noteDisplay = editing ? editing.note || '' : draft.note;
@@ -313,7 +323,7 @@ function renderEditor(root, store, session, ctx) {
       <div class="person-grid" role="group" aria-label="Chọn người">
         ${members
           .map((m) => {
-            const net = openNetWith(m.id, sessionNotes);
+            const net = netOf(m.id);
             const active = selectedId === m.id ? 'is-active' : '';
             const netCls = net > 0 ? 'net-pos' : net < 0 ? 'net-neg' : 'net-zero';
             const netLabel =

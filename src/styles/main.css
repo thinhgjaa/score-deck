@@ -677,13 +677,49 @@ legend {
   opacity: 0.9;
 }
 
-.toastify-score-deck {
-  z-index: 80 !important;
-  bottom: calc(var(--nav-h) + var(--safe-bottom) + 0.85rem) !important;
+.toast-stack {
+  position: fixed;
+  z-index: 80;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(var(--nav-h) + var(--safe-bottom) + 0.85rem);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  pointer-events: none;
 }
 
-.toastify-score-deck .toast-close {
-  display: none;
+.app-toast {
+  pointer-events: auto;
+  max-width: min(92vw, 360px);
+  padding: 0.85rem 1.15rem;
+  border-radius: 14px;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.35);
+  font-family: 'Be Vietnam Pro', system-ui, sans-serif;
+  font-weight: 600;
+  font-size: 0.92rem;
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.app-toast.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.app-toast--ok {
+  background: linear-gradient(135deg, #1e3d2c 0%, #142820 100%);
+  color: #eef5ea;
+  border: 1px solid rgba(224, 180, 90, 0.4);
+}
+
+.app-toast--err {
+  background: linear-gradient(135deg, #5a2a24 0%, #3d1a16 100%);
+  color: #ffc9c0;
+  border: 1px solid rgba(239, 138, 120, 0.45);
 }
 
 .rank-strip {
@@ -1202,11 +1238,16 @@ legend {
 
 @media (prefers-reduced-motion: reduce) {
   .view,
-  .toastify,
+  .app-toast,
   .btn,
   .app-nav a.is-active {
     animation: none !important;
     transition: none !important;
+  }
+
+  .app-toast {
+    opacity: 1;
+    transform: none;
   }
 }
 
@@ -1234,8 +1275,8 @@ legend {
     grid-template-columns: repeat(3, 1fr);
   }
 
-  .toastify-score-deck {
-    bottom: calc(var(--nav-h) + var(--safe-bottom) + 1rem) !important;
+  .toast-stack {
+    bottom: calc(var(--nav-h) + var(--safe-bottom) + 1rem);
   }
 }
 
@@ -1350,11 +1391,12 @@ legend {
     grid-template-columns: repeat(2, 1fr);
   }
 
-  .toastify-score-deck {
-    left: auto !important;
-    right: 1.75rem !important;
-    transform: none !important;
-    bottom: 1.75rem !important;
+  .toast-stack {
+    left: auto;
+    right: 1.75rem;
+    transform: none;
+    align-items: flex-end;
+    bottom: 1.75rem;
   }
 
   .rank-strip {

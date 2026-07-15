@@ -7,6 +7,28 @@ const COLORS = ['#e0b45a', '#7cb87c', '#c97c7c', '#7c9ec9', '#c97cc9', '#c9c97c'
 const FONT = '"Be Vietnam Pro", sans-serif';
 
 /**
+ * Live charts to redraw after window resize / device rotation.
+ * Keyed by canvas; stale (detached) canvases are pruned on each resize.
+ * @type {Map<HTMLCanvasElement, () => void>}
+ */
+const activeCharts = new Map();
+
+/** @type {ReturnType<typeof setTimeout> | undefined} */
+let resizeTimer;
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      for (const [canvas, redraw] of activeCharts) {
+        if (canvas.isConnected) redraw();
+        else activeCharts.delete(canvas);
+      }
+    }, 150);
+  });
+}
+
+/**
  * Sizes the backing store to CSS pixels × devicePixelRatio so lines stay
  * crisp on retina screens, then returns a ctx that draws in CSS pixels.
  * @param {HTMLCanvasElement} canvas
@@ -58,29 +80,64 @@ function drawEmpty(canvas, text) {
 }
 
 /**
- * Traces a smooth curve through the points (Catmull-Rom converted to cubic
- * Bézier). Falls back to a straight line when there are only 2 points.
+ * Traces a smooth curve through the points using monotone cubic interpolation
+ * (Fritsch–Carlson). Unlike Catmull-Rom, the curve never overshoots past the
+ * actual data values, so peaks stay peaks.
  * @param {CanvasRenderingContext2D} ctx
  * @param {{ x: number, y: number }[]} pts
  */
 function traceSmoothPath(ctx, pts) {
+  const n = pts.length;
   ctx.moveTo(pts[0].x, pts[0].y);
-  if (pts.length === 2) {
-    ctx.lineTo(pts[1].x, pts[1].y);
+  if (n < 3) {
+    if (n === 2) ctx.lineTo(pts[1].x, pts[1].y);
     return;
   }
-  for (let i = 0; i < pts.length - 1; i++) {
-    const p0 = pts[i - 1] || pts[i];
-    const p1 = pts[i];
-    const p2 = pts[i + 1];
-    const p3 = pts[i + 2] || p2;
+
+  // Secant slopes per interval
+  /** @type {number[]} */
+  const dxs = [];
+  /** @type {number[]} */
+  const slopes = [];
+  for (let i = 0; i < n - 1; i++) {
+    const dx = pts[i + 1].x - pts[i].x || 1e-6;
+    dxs.push(dx);
+    slopes.push((pts[i + 1].y - pts[i].y) / dx);
+  }
+
+  // Tangents: zero at local extremes so the curve can't overshoot
+  const tangents = [slopes[0]];
+  for (let i = 1; i < n - 1; i++) {
+    tangents.push(slopes[i - 1] * slopes[i] <= 0 ? 0 : (slopes[i - 1] + slopes[i]) / 2);
+  }
+  tangents.push(slopes[n - 2]);
+
+  // Fritsch–Carlson clamp keeps each segment monotone
+  for (let i = 0; i < n - 1; i++) {
+    if (slopes[i] === 0) {
+      tangents[i] = 0;
+      tangents[i + 1] = 0;
+      continue;
+    }
+    const a = tangents[i] / slopes[i];
+    const b = tangents[i + 1] / slopes[i];
+    const s = a * a + b * b;
+    if (s > 9) {
+      const scale = 3 / Math.sqrt(s);
+      tangents[i] = scale * a * slopes[i];
+      tangents[i + 1] = scale * b * slopes[i];
+    }
+  }
+
+  for (let i = 0; i < n - 1; i++) {
+    const dx = dxs[i];
     ctx.bezierCurveTo(
-      p1.x + (p2.x - p0.x) / 6,
-      p1.y + (p2.y - p0.y) / 6,
-      p2.x - (p3.x - p1.x) / 6,
-      p2.y - (p3.y - p1.y) / 6,
-      p2.x,
-      p2.y
+      pts[i].x + dx / 3,
+      pts[i].y + (tangents[i] * dx) / 3,
+      pts[i + 1].x - dx / 3,
+      pts[i + 1].y - (tangents[i + 1] * dx) / 3,
+      pts[i + 1].x,
+      pts[i + 1].y
     );
   }
 }
@@ -236,6 +293,7 @@ function buildSeries(members, valuesOf) {
  * @param {'total' | 'round'} [mode]
  */
 export function drawSessionScoreChart(canvas, session, store, mode = 'total') {
+  activeCharts.set(canvas, () => drawSessionScoreChart(canvas, session, store, mode));
   const rounds = session.rounds || [];
   if (rounds.length === 0) {
     drawEmpty(canvas, 'Chưa có vòng chơi');
@@ -271,6 +329,7 @@ function formatDayMonth(t) {
  * @param {any} store
  */
 export function drawCumulativeScoreChart(canvas, store) {
+  activeCharts.set(canvas, () => drawCumulativeScoreChart(canvas, store));
   const sessions = [...(store.scoreSessions || [])].sort(
     (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
   );
@@ -309,6 +368,7 @@ export function drawCumulativeScoreChart(canvas, store) {
  * @param {any} store
  */
 export function drawDebtTrendChart(canvas, store) {
+  activeCharts.set(canvas, () => drawDebtTrendChart(canvas, store));
   const debtSessions = [...(store.debtSessions || [])].sort(
     (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
   );

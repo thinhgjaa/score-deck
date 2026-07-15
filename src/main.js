@@ -33,7 +33,22 @@ function setActiveNav(route) {
 
 function navigate(hash) {
   if (location.hash !== hash) location.hash = hash;
-  else render();
+  else scheduleRender();
+}
+
+let renderQueued = false;
+
+/**
+ * Coalesces back-to-back render requests (e.g. store notify + navigate for
+ * one action) into a single render per microtask tick.
+ */
+function scheduleRender() {
+  if (renderQueued) return;
+  renderQueued = true;
+  queueMicrotask(() => {
+    renderQueued = false;
+    render();
+  });
 }
 
 function render() {
@@ -49,7 +64,7 @@ function render() {
     window.scrollTo(0, 0);
   }
 
-  const ctx = { onChange: render, navigate };
+  const ctx = { onChange: scheduleRender, navigate };
 
   // Views attach delegated listeners on `view` itself; without this they
   // stack up on every re-render (duplicate confirm() dialogs, leaks).
@@ -68,8 +83,8 @@ function render() {
   }
 }
 
-window.addEventListener('hashchange', render);
-subscribeStore(render);
+window.addEventListener('hashchange', scheduleRender);
+subscribeStore(scheduleRender);
 
 window.addEventListener('score-deck:storage-error', (e) => {
   const msg =

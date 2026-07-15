@@ -1,37 +1,50 @@
-import Toastify from 'toastify-js';
-import 'toastify-js/src/toastify.css';
-
 const dateFmt = new Intl.DateTimeFormat('vi-VN', {
   dateStyle: 'short',
   timeStyle: 'short',
 });
 
+const TOAST_DURATION_MS = 2800;
+
+/** @type {HTMLElement | null} */
+let toastStack = null;
+
+function getToastStack() {
+  if (!toastStack || !toastStack.isConnected) {
+    toastStack = document.createElement('div');
+    toastStack.className = 'toast-stack';
+    document.body.appendChild(toastStack);
+  }
+  return toastStack;
+}
+
 /** @param {string} message @param {'ok'|'err'} [kind] */
 export function showToast(message, kind = 'ok') {
-  const isErr = kind === 'err';
-  Toastify({
-    text: message,
-    duration: 2800,
-    gravity: 'bottom',
-    position: 'center',
-    stopOnFocus: true,
-    close: false,
-    className: isErr ? 'toastify-score-deck toastify-score-deck--err' : 'toastify-score-deck toastify-score-deck--ok',
-    style: {
-      background: isErr
-        ? 'linear-gradient(135deg, #5a2a24 0%, #3d1a16 100%)'
-        : 'linear-gradient(135deg, #1e3d2c 0%, #142820 100%)',
-      color: isErr ? '#ffc9c0' : '#eef5ea',
-      border: isErr ? '1px solid rgba(239, 138, 120, 0.45)' : '1px solid rgba(224, 180, 90, 0.4)',
-      borderRadius: '14px',
-      boxShadow: '0 14px 32px rgba(0, 0, 0, 0.35)',
-      fontFamily: "'Be Vietnam Pro', system-ui, sans-serif",
-      fontWeight: '600',
-      fontSize: '0.92rem',
-      padding: '0.85rem 1.15rem',
-      maxWidth: 'min(92vw, 360px)',
-    },
-  }).showToast();
+  const el = document.createElement('div');
+  el.className = `app-toast ${kind === 'err' ? 'app-toast--err' : 'app-toast--ok'}`;
+  el.setAttribute('role', 'status');
+  el.textContent = message;
+  getToastStack().appendChild(el);
+
+  // Two frames so the entry transition runs from the initial hidden state
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('is-visible')));
+
+  let dismissed = false;
+  const dismiss = () => {
+    if (dismissed) return;
+    dismissed = true;
+    el.classList.remove('is-visible');
+    el.addEventListener('transitionend', () => el.remove(), { once: true });
+    setTimeout(() => el.remove(), 400); // safety net (reduced motion: no transitionend)
+  };
+
+  /** @type {ReturnType<typeof setTimeout>} */
+  let timer = setTimeout(dismiss, TOAST_DURATION_MS);
+  // Hover pauses auto-dismiss (same behavior as toastify's stopOnFocus)
+  el.addEventListener('mouseenter', () => clearTimeout(timer));
+  el.addEventListener('mouseleave', () => {
+    timer = setTimeout(dismiss, TOAST_DURATION_MS);
+  });
+  el.addEventListener('click', dismiss);
 }
 
 /** @param {string} iso */
