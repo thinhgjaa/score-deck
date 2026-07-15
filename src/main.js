@@ -1,7 +1,7 @@
 import './styles/main.css';
 import { PAGE_TITLES } from './lib/icons.js';
 import { subscribeStore } from './lib/storage.js';
-import { showToast } from './lib/ui.js';
+import { resetDelegated, showToast } from './lib/ui.js';
 import { renderMembers } from './views/members.js';
 import { renderScores } from './views/scores.js';
 import { renderDebts } from './views/debts.js';
@@ -50,6 +50,10 @@ function render() {
   }
 
   const ctx = { onChange: render, navigate };
+
+  // Views attach delegated listeners on `view` itself; without this they
+  // stack up on every re-render (duplicate confirm() dialogs, leaks).
+  resetDelegated(view);
 
   if (route === 'members') renderMembers(view, ctx);
   else if (route === 'scores') renderScores(view, ctx, param);

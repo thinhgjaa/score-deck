@@ -1000,6 +1000,34 @@ legend {
   transform: scale(0.97);
 }
 
+/* Chart card in scores */
+.chart-card {
+  margin: 0.5rem 0 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 0.75rem;
+}
+
+.chart-card summary {
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  padding: 0.25rem;
+}
+
+.chart-card .chart-mode-tabs {
+  margin: 0.5rem 0.25rem 0;
+}
+
+.chart-card canvas {
+  width: 100%;
+  max-width: 600px;
+  height: 200px;
+  display: block;
+  margin: 0.5rem auto 0;
+}
+
 .debt-composer {
   padding: 1rem;
   margin: 0 0 1rem;

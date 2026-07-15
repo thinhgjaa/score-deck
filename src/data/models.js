@@ -11,11 +11,12 @@ export function nowIso() {
  * @returns {T[]}
  */
 export function sortByUpdatedDesc(items) {
-  return [...items].sort(
-    (a, b) =>
-      new Date(b.updatedAt || b.createdAt || 0).getTime() -
-      new Date(a.updatedAt || a.createdAt || 0).getTime()
-  );
+  // ISO 8601 UTC timestamps sort lexicographically — no Date allocation needed.
+  return [...items].sort((a, b) => {
+    const ta = a.updatedAt || a.createdAt || '';
+    const tb = b.updatedAt || b.createdAt || '';
+    return tb < ta ? -1 : tb > ta ? 1 : 0;
+  });
 }
 
 /** @returns {{ appMeta: { version: number }, members: any[], scoreSessions: any[], debtSessions: any[], debtNotes: any[] }} */

@@ -1,4 +1,5 @@
 import { calcTotals, createScoreSession, nowIso, sortByUpdatedDesc } from '../data/models.js';
+import { drawSessionScoreChart } from '../lib/charts.js';
 import { pageHeading } from '../lib/icons.js';
 import { loadStore, memberNameMap, updateStore } from '../lib/storage.js';
 import {
@@ -21,6 +22,9 @@ let renamingTitle = false;
 
 /** @type {'all' | 'step'} */
 let entryMode = 'all';
+
+/** @type {'total' | 'round'} Chế độ biểu đồ trong phiên */
+let chartMode = 'total';
 
 /** Index người đang nhập khi mode = step */
 let stepIndex = 0;
@@ -60,6 +64,7 @@ export function resetScoresUiState() {
   roundEditSessionId = null;
   renamingTitle = false;
   entryMode = 'all';
+  chartMode = 'total';
   stepIndex = 0;
   stepDraft = {};
   sessionDraft.title = '';
@@ -391,6 +396,15 @@ function renderEditor(root, store, session, ctx) {
 
       <div class="rank-strip" aria-label="Tổng điểm">${rankChips}</div>
 
+      <details class="chart-card" ${session.rounds.length ? 'open' : ''}>
+        <summary>Biểu đồ xu hướng trong phiên</summary>
+        <div class="tabs chart-mode-tabs" role="tablist" aria-label="Kiểu biểu đồ">
+          <button type="button" class="tab ${chartMode === 'total' ? 'is-active' : ''}" role="tab" aria-selected="${chartMode === 'total'}" data-chart-mode="total">Điểm tổng</button>
+          <button type="button" class="tab ${chartMode === 'round' ? 'is-active' : ''}" role="tab" aria-selected="${chartMode === 'round'}" data-chart-mode="round">Từng vòng</button>
+        </div>
+        <canvas id="session-score-chart" width="640" height="240" aria-label="Biểu đồ điểm tổng qua các vòng"></canvas>
+      </details>
+
       <div class="layout-split">
         <div class="layout-split__aside">
           <form id="round-form" class="stack-form score-entry ${isEditingRound ? 'score-entry--edit' : ''}">
@@ -464,6 +478,28 @@ function renderEditor(root, store, session, ctx) {
       errEl.textContent = msg;
     }
   };
+
+  const canvas = /** @type {HTMLCanvasElement | null} */ (root.querySelector('#session-score-chart'));
+  if (canvas) {
+    const redrawChart = () => drawSessionScoreChart(canvas, session, store, chartMode);
+    redrawChart();
+    // Canvas can't be measured while <details> is closed — redraw when opened.
+    canvas.closest('details')?.addEventListener('toggle', (e) => {
+      if (/** @type {HTMLDetailsElement} */ (e.target).open) redrawChart();
+    });
+    // Switch total/per-round in place — no full re-render, keeps form state.
+    on(root, 'click', '[data-chart-mode]', (_e, btn) => {
+      const mode = btn.getAttribute('data-chart-mode');
+      if (mode !== 'total' && mode !== 'round') return;
+      chartMode = mode;
+      root.querySelectorAll('[data-chart-mode]').forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-selected', String(active));
+      });
+      redrawChart();
+    });
+  }
 
   /** @param {string} raw */
   function parseScoreRaw(raw) {

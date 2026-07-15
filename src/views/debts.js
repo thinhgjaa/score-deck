@@ -123,6 +123,14 @@ function renderList(root, store, ctx) {
   const names = memberNameMap(store.members);
   const recent = sortByUpdatedDesc(store.debtSessions || []);
 
+  /** @type {Map<string, typeof store.debtNotes>} Notes grouped once instead of filtering per session */
+  const notesBySession = new Map();
+  for (const d of store.debtNotes) {
+    const list = notesBySession.get(d.sessionId);
+    if (list) list.push(d);
+    else notesBySession.set(d.sessionId, [d]);
+  }
+
   root.innerHTML = `
     <section class="panel">
       ${pageHeading('debts', 'Nợ tiền')}
@@ -166,7 +174,7 @@ function renderList(root, store, ctx) {
                 ? `<li class="empty">Chưa có phiên nợ. Tạo phiên bên trái để bắt đầu ghi.</li>`
                 : recent
                     .map((s) => {
-                      const notes = store.debtNotes.filter((d) => d.sessionId === s.id);
+                      const notes = notesBySession.get(s.id) || [];
                       const openN = notes.filter((d) => d.status === 'open').length;
                       const { myOwe, theyOwe } = summarizeDebts(notes, store.members);
                       const playerNames = s.memberIds.map((id) => names.get(id) || '?').join(', ');
@@ -530,7 +538,7 @@ function renderEditor(root, store, session, ctx) {
   on(root, 'click', '[data-add-member]', (_e, btn) => {
     const id = btn.getAttribute('data-add-member');
     if (!id) return;
-    const name = memberNameMap(store.members).get(id) || '?';
+    const name = nameOf(id);
     const { ok } = updateStore((s) => {
       const sess = (s.debtSessions || []).find((x) => x.id === session.id);
       if (!sess || sess.memberIds.includes(id)) return;

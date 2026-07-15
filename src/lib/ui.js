@@ -43,13 +43,27 @@ export function formatDateTime(iso) {
   }
 }
 
+const ESCAPE_RE = /[&<>"]/g;
+/** @type {Record<string, string>} */
+const ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
+
 /** @param {string} str */
 export function escapeHtml(str) {
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+  return String(str).replace(ESCAPE_RE, (c) => ESCAPE_MAP[c]);
+}
+
+/** @type {WeakMap<HTMLElement, AbortController>} */
+const delegatedControllers = new WeakMap();
+
+/**
+ * Drops all delegated listeners previously attached to `root` via `on()`.
+ * Call once per render of a persistent root element, otherwise listeners
+ * accumulate across re-renders.
+ * @param {HTMLElement} root
+ */
+export function resetDelegated(root) {
+  delegatedControllers.get(root)?.abort();
+  delegatedControllers.set(root, new AbortController());
 }
 
 /**
@@ -59,13 +73,18 @@ export function escapeHtml(str) {
  * @param {(e: Event, el: HTMLElement) => void} handler
  */
 export function on(root, event, selector, handler) {
-  root.addEventListener(event, (e) => {
-    const el = /** @type {HTMLElement | null} */ (
-      /** @type {HTMLElement} */ (e.target).closest(selector)
-    );
-    if (!el || !root.contains(el)) return;
-    handler(e, el);
-  });
+  const controller = delegatedControllers.get(root);
+  root.addEventListener(
+    event,
+    (e) => {
+      const el = /** @type {HTMLElement | null} */ (
+        /** @type {HTMLElement} */ (e.target).closest(selector)
+      );
+      if (!el || !root.contains(el)) return;
+      handler(e, el);
+    },
+    controller ? { signal: controller.signal } : undefined
+  );
 }
 
 /**
