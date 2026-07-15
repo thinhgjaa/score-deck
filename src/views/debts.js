@@ -298,11 +298,10 @@ function renderEditor(root, store, session, ctx) {
         </div>
       </div>
 
-      ${
-        members.length === 0
+      ${members.length === 0
           ? `<p class="callout">Phiên không còn thành viên hợp lệ.</p>`
           : `
-      <h3 class="subhead">Chọn người giao dịch</h3>
+      <h3 class="subhead">Người trong phiên</h3>
       <div class="person-grid" role="group" aria-label="Chọn người">
         ${members
           .map((m) => {
@@ -318,6 +317,26 @@ function renderEditor(root, store, session, ctx) {
             </button>`;
           })
           .join('')}
+      </div>
+
+      <div class="add-member-row" id="add-member-section">
+        <button type="button" class="btn btn-ghost btn-sm" id="add-member-toggle">+ Thêm người</button>
+        <div id="add-member-dropdown" class="add-member-dropdown" hidden>
+          <p class="muted small add-member-hint">Chọn người để thêm vào phiên:</p>
+          ${
+            store.members.filter((m) => !session.memberIds.includes(m.id)).length === 0
+              ? `<p class="muted small">Tất cả thành viên đã ở trong phiên.</p>`
+              : `<div class="add-member-list">
+                  ${store.members
+                    .filter((m) => !session.memberIds.includes(m.id))
+                    .map(
+                      (m) =>
+                        `<button type="button" class="add-member-item" data-add-member="${m.id}">${escapeHtml(m.name)}</button>`
+                    )
+                    .join('')}
+                </div>`
+          }
+        </div>
       </div>
 
       <form id="debt-quick" class="debt-composer ${selectedId ? 'is-ready' : ''}">
@@ -498,6 +517,30 @@ function renderEditor(root, store, session, ctx) {
     editingId = null;
     draft.member = id;
     pendingAmountFocus = true;
+    ctx.onChange();
+  });
+
+  root.querySelector('#add-member-toggle')?.addEventListener('click', () => {
+    const dropdown = root.querySelector('#add-member-dropdown');
+    if (!dropdown) return;
+    const hidden = dropdown.hidden;
+    dropdown.hidden = !hidden;
+  });
+
+  on(root, 'click', '[data-add-member]', (_e, btn) => {
+    const id = btn.getAttribute('data-add-member');
+    if (!id) return;
+    const name = memberNameMap(store.members).get(id) || '?';
+    const { ok } = updateStore((s) => {
+      const sess = (s.debtSessions || []).find((x) => x.id === session.id);
+      if (!sess || sess.memberIds.includes(id)) return;
+      sess.memberIds.push(id);
+      sess.updatedAt = nowIso();
+    });
+    if (!ok) return;
+    const dropdown = root.querySelector('#add-member-dropdown');
+    if (dropdown) dropdown.hidden = true;
+    showToast(`Đã thêm ${name} vào phiên.`);
     ctx.onChange();
   });
 
