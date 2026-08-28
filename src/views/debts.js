@@ -8,7 +8,7 @@ import {
 } from '../data/models.js';
 import { pageHeading } from '../lib/icons.js';
 import { loadStore, memberNameMap, updateStore } from '../lib/storage.js';
-import { formatVnd, parseAmount } from '../lib/money.js';
+import { formatLiveNumber, formatVnd, parseAmount, parseAmountDetails } from '../lib/money.js';
 import {
   directionBadge,
   escapeHtml,
@@ -18,21 +18,77 @@ import {
   statusBadge,
 } from '../lib/ui.js';
 
+/** Các mức cược ván bài phổ biến */
+export const STAKE_PRESETS = [
+  { id: '1-2k', label: '1k - 2k', base: 1000, chips: [1000, 2000, 4000, 6000, 8000, 10000, 20000] },
+  { id: '2-4k', label: '2k - 4k', base: 2000, chips: [2000, 4000, 8000, 12000, 16000, 20000, 40000] },
+  { id: '5-10k', label: '5k - 10k', base: 5000, chips: [5000, 10000, 20000, 30000, 50000, 100000, 200000] },
+  { id: '10-20k', label: '10k - 20k', base: 10000, chips: [10000, 20000, 40000, 60000, 100000, 200000, 400000] },
+  { id: '20-40k', label: '20k - 40k', base: 20000, chips: [20000, 40000, 80000, 120000, 200000, 400000, 800000] },
+  { id: '50-100k', label: '50k - 100k', base: 50000, chips: [50000, 100000, 200000, 300000, 500000, 1000000, 2000000] },
+  { id: 'default', label: 'Tự do', base: 0, chips: [2000, 5000, 10000, 20000, 50000, 100000] },
+];
+
+/** Format hiển thị chip gọn: 1k, 4k, 500k, 1M... */
+export function formatChipLabel(amount) {
+  if (amount >= 1000000) {
+    const m = amount / 1000000;
+    return `${m % 1 === 0 ? m : m.toFixed(1)}M`;
+  }
+  if (amount >= 1000) {
+    const k = amount / 1000;
+    return `${k % 1 === 0 ? k : k.toFixed(1)}k`;
+  }
+  return `${amount}đ`;
+}
+
+/** Format giá trị điền vào ô nhập khi bấm chip: 3k -> "3" để đồng bộ với gõ tay */
+export function formatChipInputVal(amount) {
+  if (amount > 0 && amount % 1000 === 0 && amount < 1000000) {
+    return String(amount / 1000);
+  }
+  return formatLiveNumber(amount);
+}
+
+/** Load danh sách chip tùy chỉnh từ localStorage */
+export function loadCustomChips() {
+  try {
+    const raw = localStorage.getItem('score-deck:custom-chips');
+    if (!raw) return [2000, 5000, 10000, 20000, 50000, 100000];
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return parsed.map(Number).filter((n) => Number.isFinite(n) && n > 0);
+    }
+  } catch {
+    /* fallback */
+  }
+  return [2000, 5000, 10000, 20000, 50000, 100000];
+}
+
+/** Lưu danh sách chip tùy chỉnh vào localStorage */
+export function saveCustomChips(chips) {
+  try {
+    localStorage.setItem('score-deck:custom-chips', JSON.stringify(chips));
+  } catch {
+    /* fallback */
+  }
+}
+
 /** @type {string | null} */
 let editingId = null;
 
 /** @type {'open' | 'paid' | 'all'} */
 let filter = 'open';
 
-/** @type {{ title: string, memberIds: string[] }} */
-const sessionDraft = { title: '', memberIds: [] };
+/** Toggle hiện/ẩn form tùy chỉnh chip */
+let isEditingCustomChips = false;
+
+/** @type {{ title: string, memberIds: string[], stakePreset: string }} */
+const sessionDraft = { title: '', memberIds: [], stakePreset: '2-4k' };
 
 /** Quick log draft — giữ người/hướng giữa các lần ghi liên tục */
 /** @type {{ direction: 'owe'|'owed', member: string, amount: string, note: string }} */
 const draft = { direction: 'owe', member: '', amount: '', note: '' };
-
-/** Chip nhanh (VND): 2k–10k */
-const QUICK_AMOUNTS = [2000, 3000, 4000, 5000, 10000];
 
 /** Focus ô số tiền sau lần render tiếp theo */
 let pendingAmountFocus = false;
@@ -41,6 +97,7 @@ let pendingAmountFocus = false;
 export function resetDebtsUiState() {
   editingId = null;
   filter = 'open';
+  isEditingCustomChips = false;
   draft.direction = 'owe';
   draft.member = '';
   draft.amount = '';
@@ -48,6 +105,7 @@ export function resetDebtsUiState() {
   pendingAmountFocus = false;
   sessionDraft.title = '';
   sessionDraft.memberIds = [];
+  sessionDraft.stakePreset = '2-4k';
 }
 
 /**
@@ -62,7 +120,7 @@ export function setEditingDebt(id, ctx = null) {
     if (note) {
       draft.member = note.memberId;
       draft.direction = note.direction === 'owed' ? 'owed' : 'owe';
-      draft.amount = String(note.amount);
+      draft.amount = formatLiveNumber(note.amount);
       draft.note = note.note || '';
       if (ctx?.navigate && note.sessionId) {
         ctx.navigate(`#/debts/${note.sessionId}`);
@@ -134,7 +192,7 @@ function renderList(root, store, ctx) {
   root.innerHTML = `
     <section class="panel">
       ${pageHeading('debts', 'Nợ tiền')}
-      <p class="muted">Tạo phiên chơi, chọn người rồi ghi nợ dần từng giao dịch.</p>
+      <p class="muted">Tạo phiên chơi linh động số tiền, chọn người rồi ghi nợ nhanh.</p>
       <div class="layout-split">
         <div class="layout-split__aside">
           ${
@@ -144,7 +202,7 @@ function renderList(root, store, ctx) {
           <form id="new-debt-session" class="stack-form">
             <label>
               Tiêu đề (tuỳ chọn)
-              <input name="title" type="text" placeholder="VD: Tối thứ 6" maxlength="60" value="${escapeHtml(sessionDraft.title)}" />
+              <input name="title" type="text" placeholder="VD: Tối thứ 6 - 2k 4k" maxlength="60" value="${escapeHtml(sessionDraft.title)}" />
             </label>
             <fieldset>
               <legend>Chọn người trong phiên (≥ 1)</legend>
@@ -178,12 +236,14 @@ function renderList(root, store, ctx) {
                       const openN = notes.filter((d) => d.status === 'open').length;
                       const { myOwe, theyOwe } = summarizeDebts(notes, store.members);
                       const playerNames = s.memberIds.map((id) => names.get(id) || '?').join(', ');
+                      const totalNet = theyOwe - myOwe;
+                      const totalNetTxt = totalNet === 0 ? 'hòa (0 ₫)' : totalNet > 0 ? `+${formatVnd(totalNet)}` : formatVnd(totalNet);
                       return `
                   <li class="list-item list-item--stack">
                     <div>
                       <div class="list-item__name">${escapeHtml(s.title || 'Phiên không tên')}</div>
                       <div class="muted small">${formatDateTime(s.updatedAt)} · ${escapeHtml(playerNames)}</div>
-                      <div class="muted small">${openN} còn nợ · tôi nợ ${formatVnd(myOwe)} · được nợ ${formatVnd(theyOwe)}</div>
+                      <div class="muted small">${openN} còn nợ · tôi nợ ${formatVnd(myOwe)} · được nợ ${formatVnd(theyOwe)} · dư: <strong>${escapeHtml(totalNetTxt)}</strong></div>
                     </div>
                     <button type="button" class="btn btn-ghost" data-open="${s.id}">Mở</button>
                   </li>`;
@@ -227,6 +287,7 @@ function renderList(root, store, ctx) {
     const session = createDebtSession({
       title: sessionDraft.title,
       memberIds: sessionDraft.memberIds,
+      stakePreset: sessionDraft.stakePreset,
     });
     const { ok } = updateStore((s) => {
       if (!s.debtSessions) s.debtSessions = [];
@@ -235,6 +296,7 @@ function renderList(root, store, ctx) {
     if (!ok) return;
     sessionDraft.title = '';
     sessionDraft.memberIds = [];
+    sessionDraft.stakePreset = '2-4k';
     showToast('Đã tạo phiên nợ.');
     ctx.navigate(`#/debts/${session.id}`);
   });
@@ -276,7 +338,8 @@ function renderEditor(root, store, session, ctx) {
   if (!draft.member && members.length === 1) draft.member = members[0].id;
   if (draft.member && !session.memberIds.includes(draft.member)) draft.member = '';
 
-  // Open balance per member in one pass instead of scanning notes per person
+  const currentChips = loadCustomChips();
+
   /** @type {Map<string, number>} */
   const netByMember = new Map();
   for (const d of sessionNotes) {
@@ -290,8 +353,12 @@ function renderEditor(root, store, session, ctx) {
   const selectedName = selectedId ? nameOf(selectedId) : '';
   const selectedNet = selectedId ? netOf(selectedId) : 0;
   const dir = editing?.direction || draft.direction;
-  const amountDisplay = editing ? String(editing.amount) : draft.amount;
+  const amountDisplay = editing ? formatLiveNumber(editing.amount) : draft.amount;
   const noteDisplay = editing ? editing.note || '' : draft.note;
+
+  const netBalance = theyOwe - myOwe;
+  const netCls = netBalance > 0 ? 'net-pos' : netBalance < 0 ? 'net-neg' : 'net-zero';
+  const netLabel = netBalance === 0 ? '0 ₫' : netBalance > 0 ? `+${formatVnd(netBalance)}` : formatVnd(netBalance);
 
   root.innerHTML = `
     <section class="panel debt-panel">
@@ -302,7 +369,6 @@ function renderEditor(root, store, session, ctx) {
           <button type="button" class="btn btn-danger btn-sm" id="delete-debt-session">Xóa phiên</button>
         </div>
       </div>
-      ${pageHeading('debts', escapeHtml(session.title || 'Phiên không tên'))}
       <p class="muted small">${formatDateTime(session.createdAt)} · ${members.length} người · ${sessionNotes.length} giao dịch</p>
 
       <div class="summary-row">
@@ -314,12 +380,39 @@ function renderEditor(root, store, session, ctx) {
           <span class="summary-chip__label">Được nợ lại</span>
           <strong>${formatVnd(theyOwe)}</strong>
         </div>
+        <div class="summary-chip ${netCls}">
+          <span class="summary-chip__label">Tổng dư</span>
+          <strong>${netLabel}</strong>
+        </div>
       </div>
 
-      ${members.length === 0
+      ${
+        members.length === 0
           ? `<p class="callout">Phiên không còn thành viên hợp lệ.</p>`
           : `
-      <h3 class="subhead">Người trong phiên</h3>
+      <div class="section-head-row">
+        <h3 class="subhead">Người trong phiên</h3>
+        <div class="add-member-wrap" id="add-member-section">
+          <button type="button" class="btn btn-ghost btn-sm" id="add-member-toggle">+ Thêm người</button>
+          <div id="add-member-dropdown" class="add-member-dropdown" hidden>
+            <p class="muted small add-member-hint">Chọn người để thêm vào phiên:</p>
+            ${
+              store.members.filter((m) => !session.memberIds.includes(m.id)).length === 0
+                ? `<p class="muted small">Tất cả thành viên đã ở trong phiên.</p>`
+                : `<div class="add-member-list">
+                    ${store.members
+                      .filter((m) => !session.memberIds.includes(m.id))
+                      .map(
+                        (m) =>
+                          `<button type="button" class="add-member-item" data-add-member="${m.id}">${escapeHtml(m.name)}</button>`
+                      )
+                      .join('')}
+                  </div>`
+            }
+          </div>
+        </div>
+      </div>
+
       <div class="person-grid" role="group" aria-label="Chọn người">
         ${members
           .map((m) => {
@@ -335,26 +428,6 @@ function renderEditor(root, store, session, ctx) {
             </button>`;
           })
           .join('')}
-      </div>
-
-      <div class="add-member-row" id="add-member-section">
-        <button type="button" class="btn btn-ghost btn-sm" id="add-member-toggle">+ Thêm người</button>
-        <div id="add-member-dropdown" class="add-member-dropdown" hidden>
-          <p class="muted small add-member-hint">Chọn người để thêm vào phiên:</p>
-          ${
-            store.members.filter((m) => !session.memberIds.includes(m.id)).length === 0
-              ? `<p class="muted small">Tất cả thành viên đã ở trong phiên.</p>`
-              : `<div class="add-member-list">
-                  ${store.members
-                    .filter((m) => !session.memberIds.includes(m.id))
-                    .map(
-                      (m) =>
-                        `<button type="button" class="add-member-item" data-add-member="${m.id}">${escapeHtml(m.name)}</button>`
-                    )
-                    .join('')}
-                </div>`
-          }
-        </div>
       </div>
 
       <form id="debt-quick" class="debt-composer ${selectedId ? 'is-ready' : ''}">
@@ -388,28 +461,66 @@ function renderEditor(root, store, session, ctx) {
           }
         </div>
 
-        <div class="direction-toggle" role="radiogroup" aria-label="Loại nợ">
-          <label class="direction-opt">
-            <input type="radio" name="direction" value="owe" ${dir === 'owe' ? 'checked' : ''} ${selectedId ? '' : 'disabled'} />
-            <span>Tôi nợ họ</span>
-          </label>
-          <label class="direction-opt">
-            <input type="radio" name="direction" value="owed" ${dir === 'owed' ? 'checked' : ''} ${selectedId ? '' : 'disabled'} />
-            <span>Họ nợ tôi</span>
-          </label>
+        <input type="hidden" name="direction" value="${dir}" />
+
+        <div class="chips-row-wrap">
+          <div class="chips-row-label pos-label">
+            <span>Họ nợ tôi (+) · Ghi nhanh 1 chạm:</span>
+            <button type="button" class="link-btn" id="toggle-custom-chips">
+              ${isEditingCustomChips ? 'Xong' : '⚙️ Chỉnh chip'}
+            </button>
+          </div>
+          <div class="amount-chips" aria-label="Họ nợ tôi">
+            ${currentChips
+              .map(
+                (n) => `
+              <div class="chip-item">
+                <button type="button" class="chip chip-pos" data-direct-chip="${n}" data-dir="owed" ${selectedId ? '' : 'disabled'}>+${formatChipLabel(n)}</button>
+                ${isEditingCustomChips ? `<button type="button" class="chip-del-badge" data-del-custom-chip="${n}">×</button>` : ''}
+              </div>`
+              )
+              .join('')}
+          </div>
         </div>
 
-        <div class="amount-chips" aria-label="Số nhanh">
-          ${QUICK_AMOUNTS.map(
-            (n) =>
-              `<button type="button" class="chip" data-chip="${n}" ${selectedId ? '' : 'disabled'}>${n / 1000}k</button>`
-          ).join('')}
-          <button type="button" class="chip chip-clear" data-chip="0" ${selectedId ? '' : 'disabled'}>Xóa số</button>
+        <div class="chips-row-wrap">
+          <div class="chips-row-label neg-label">
+            <span>Tôi nợ họ (-) · Ghi nhanh 1 chạm:</span>
+          </div>
+          <div class="amount-chips" aria-label="Tôi nợ họ">
+            ${currentChips
+              .map(
+                (n) => `
+              <div class="chip-item">
+                <button type="button" class="chip chip-neg" data-direct-chip="${n}" data-dir="owe" ${selectedId ? '' : 'disabled'}>-${formatChipLabel(n)}</button>
+                ${isEditingCustomChips ? `<button type="button" class="chip-del-badge" data-del-custom-chip="${n}">×</button>` : ''}
+              </div>`
+              )
+              .join('')}
+            <button type="button" class="chip chip-clear" data-chip="0" ${selectedId ? '' : 'disabled'}>Xóa số</button>
+          </div>
         </div>
+
+        ${
+          isEditingCustomChips
+            ? `
+        <div class="add-chip-inline">
+          <input id="new-chip-val" type="text" placeholder="Thêm chip (vd: 3k, 15k...)" />
+          <button type="button" class="btn btn-primary btn-xs" id="btn-add-chip">+ Thêm</button>
+          <button type="button" class="btn btn-ghost btn-xs" id="reset-custom-chips">Khôi phục</button>
+        </div>`
+            : ''
+        }
 
         <label class="amount-field">
-          Số tiền (VND)
-          <input name="amount" type="text" inputmode="numeric" placeholder="5.000" required value="${escapeHtml(amountDisplay)}" ${selectedId ? '' : 'disabled'} />
+          <span>Số tiền (VND) <em class="muted small">(Gõ 2 -> 2.000, 20 -> 20.000)</em></span>
+          <div class="amount-input-wrap">
+            <button type="button" class="sign-toggle-btn ${dir === 'owed' ? 'sign-pos' : 'sign-neg'}" id="sign-toggle-btn" title="Đổi giữa (+) Họ nợ tôi và (-) Tôi nợ họ" ${selectedId ? '' : 'disabled'}>
+              ${dir === 'owed' ? '+' : '-'}
+            </button>
+            <input name="amount" type="text" inputmode="numeric" placeholder="VD: Gõ 2 (tự thành 2.000) hoặc 20" required value="${escapeHtml(amountDisplay)}" ${selectedId ? '' : 'disabled'} />
+            <span class="amount-suffix">.000 ₫</span>
+          </div>
         </label>
 
         <details class="note-details" ${noteDisplay ? 'open' : ''}>
@@ -439,12 +550,15 @@ function renderEditor(root, store, session, ctx) {
           debts.length === 0
             ? `<li class="empty">Chưa có giao dịch${filter === 'open' ? ' còn nợ' : ''} trong phiên.</li>`
             : debts
-                .map(
-                  (d) => `
+                .map((d) => {
+                  const isOwed = d.direction === 'owed';
+                  const sign = isOwed ? '+' : '-';
+                  const colorCls = isOwed ? 'score-pos' : 'score-neg';
+                  return `
               <li class="list-item list-item--stack" data-id="${d.id}">
                 <div class="list-item__main">
                   <div class="list-item__name">${escapeHtml(debtTitle(d, nameOf))}</div>
-                  <div class="amount">${formatVnd(d.amount)}</div>
+                  <div class="amount ${colorCls}">${sign}${formatVnd(d.amount)}</div>
                   <div class="muted small">
                     ${directionBadge(d.direction)}
                     ${statusBadge(d.status)}
@@ -459,8 +573,8 @@ function renderEditor(root, store, session, ctx) {
                   </button>
                   <button type="button" class="btn btn-danger" data-action="delete">Xóa</button>
                 </div>
-              </li>`
-                )
+              </li>`;
+                })
                 .join('')
         }
       </ul>
@@ -480,20 +594,143 @@ function renderEditor(root, store, session, ctx) {
     draft.note = String(fd.get('note') || '');
   };
 
+  const syncActiveChipHighlight = () => {
+    const val = amountInput?.value.trim() || '';
+    const parsed = parseAmount(val);
+    const dir = draft.direction;
+
+    root.querySelectorAll('[data-direct-chip]').forEach((el) => {
+      const chipVal = Number(el.getAttribute('data-direct-chip'));
+      const chipDir = el.getAttribute('data-dir');
+      if (parsed && chipVal === parsed && chipDir === dir) {
+        el.classList.add('is-active');
+      } else {
+        el.classList.remove('is-active');
+      }
+    });
+  };
+
+  const syncSignBtnUI = () => {
+    const btn = /** @type {HTMLButtonElement | null} */ (root.querySelector('#sign-toggle-btn'));
+    if (!btn) return;
+    const isOwed = draft.direction === 'owed';
+    btn.textContent = isOwed ? '+' : '-';
+    btn.className = `sign-toggle-btn ${isOwed ? 'sign-pos' : 'sign-neg'}`;
+    syncActiveChipHighlight();
+  };
+
+  root.querySelector('#sign-toggle-btn')?.addEventListener('click', () => {
+    if (!selectedId) return;
+    const nextDir = draft.direction === 'owed' ? 'owe' : 'owed';
+    draft.direction = nextDir;
+    const hiddenDir = /** @type {HTMLInputElement | null} */ (
+      form?.querySelector('input[name="direction"]')
+    );
+    if (hiddenDir) hiddenDir.value = nextDir;
+    syncSignBtnUI();
+  });
+
+  const updateSuffixVisibility = () => {
+    if (!amountInput) return;
+    const suffixEl = /** @type {HTMLElement | null} */ (root.querySelector('.amount-suffix'));
+    if (!suffixEl) return;
+    const val = amountInput.value.trim();
+    if (!val) {
+      suffixEl.style.display = 'block';
+      return;
+    }
+    const digits = val.replace(/[^\d]/g, '');
+    const num = Number(digits);
+    if ((num >= 1000 && val.includes('.')) || val.toLowerCase().endsWith('k') || val.toLowerCase().endsWith('m')) {
+      suffixEl.style.display = 'none';
+    } else {
+      suffixEl.style.display = 'block';
+    }
+  };
+
+  updateSuffixVisibility();
+  syncActiveChipHighlight();
+
   form?.addEventListener('change', syncDraftFromForm);
-  form?.addEventListener('input', syncDraftFromForm);
+
+  // Tự động chèn dấu chấm phân cách hàng nghìn & tự chọn hướng khi gõ dấu (-) hoặc (+)
+  amountInput?.addEventListener('input', (e) => {
+    syncDraftFromForm();
+    const t = /** @type {HTMLInputElement} */ (e.target);
+    let val = t.value;
+
+    if (val.includes('-') || val.includes('+')) {
+      const isNeg = val.includes('-');
+      const targetDir = isNeg ? 'owe' : 'owed';
+      draft.direction = targetDir;
+      const hiddenDir = /** @type {HTMLInputElement | null} */ (
+        form?.querySelector('input[name="direction"]')
+      );
+      if (hiddenDir) hiddenDir.value = targetDir;
+      syncSignBtnUI();
+
+      val = val.replace(/[-+]/g, '');
+      t.value = val;
+    } else {
+      const details = parseAmountDetails(val);
+      if (details) {
+        const targetDir = details.isNegative ? 'owe' : 'owed';
+        draft.direction = targetDir;
+        const hiddenDir = /** @type {HTMLInputElement | null} */ (
+          form?.querySelector('input[name="direction"]')
+        );
+        if (hiddenDir) hiddenDir.value = targetDir;
+        syncSignBtnUI();
+      }
+    }
+
+    if (val.toLowerCase().endsWith('k') || val.toLowerCase().endsWith('m')) {
+      if (!editingId) draft.amount = val;
+      updateSuffixVisibility();
+      return;
+    }
+
+    const pos = t.selectionStart;
+    const oldLen = val.length;
+    const formatted = formatLiveNumber(val);
+
+    if (formatted !== val && formatted !== '') {
+      t.value = formatted;
+      const newLen = formatted.length;
+      if (pos !== null) {
+        const nextPos = Math.max(0, pos + (newLen - oldLen));
+        try {
+          t.setSelectionRange(nextPos, nextPos);
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+    if (!editingId) draft.amount = t.value;
+    updateSuffixVisibility();
+    syncActiveChipHighlight();
+  });
 
   if (pendingAmountFocus && amountInput) {
     pendingAmountFocus = false;
-    queueMicrotask(() => amountInput.focus());
+    queueMicrotask(() => {
+      amountInput.focus();
+      try {
+        amountInput.select();
+      } catch {
+        /* ignore */
+      }
+    });
   }
 
   amountInput?.addEventListener('blur', () => {
-    const n = parseAmount(amountInput.value);
-    if (n !== null && n > 0) {
-      amountInput.value = formatVnd(n).replace(' ₫', '');
+    const details = parseAmountDetails(amountInput.value);
+    if (details) {
+      amountInput.value = formatChipInputVal(details.amount);
       if (!editingId) draft.amount = amountInput.value;
     }
+    updateSuffixVisibility();
+    syncActiveChipHighlight();
   });
 
   root.querySelector('#back-debt-sessions')?.addEventListener('click', () => {
@@ -538,6 +775,79 @@ function renderEditor(root, store, session, ctx) {
     ctx.onChange();
   });
 
+  on(root, 'click', '[data-set-stake]', (_e, btn) => {
+    const stakeId = btn.getAttribute('data-set-stake');
+    if (!stakeId) return;
+    const p = STAKE_PRESETS.find((x) => x.id === stakeId);
+    if (!p) return;
+    syncDraftFromForm();
+    const { ok } = updateStore((s) => {
+      const sess = (s.debtSessions || []).find((x) => x.id === session.id);
+      if (sess) {
+        sess.stakePreset = stakeId;
+        sess.updatedAt = nowIso();
+      }
+    });
+    if (!ok) return;
+    showToast(`Mức cược: ${p.label}`);
+    ctx.onChange();
+  });
+
+  root.querySelector('#toggle-custom-chips')?.addEventListener('click', () => {
+    isEditingCustomChips = !isEditingCustomChips;
+    ctx.onChange();
+  });
+
+  const handleAddChip = () => {
+    const input = /** @type {HTMLInputElement | null} */ (root.querySelector('#new-chip-val'));
+    if (!input) return;
+    const val = input.value.trim();
+    const parsed = parseAmount(val);
+    if (parsed === null || parsed <= 0) {
+      showToast('Nhập mệnh giá chip hợp lệ (vd: 3k hoặc 15000).', 'err');
+      return;
+    }
+    const current = loadCustomChips();
+    if (current.includes(parsed)) {
+      showToast('Chip này đã có trong danh sách.', 'err');
+      return;
+    }
+    const updated = [...current, parsed].sort((a, b) => a - b);
+    saveCustomChips(updated);
+    showToast(`Đã thêm chip ${formatChipLabel(parsed)}.`);
+    ctx.onChange();
+  };
+
+  root.querySelector('#btn-add-chip')?.addEventListener('click', handleAddChip);
+
+  root.querySelector('#new-chip-val')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleAddChip();
+    }
+  });
+
+  on(root, 'click', '[data-del-custom-chip]', (_e, btn) => {
+    const val = Number(btn.getAttribute('data-del-custom-chip'));
+    if (!val) return;
+    const current = loadCustomChips();
+    if (current.length <= 1) {
+      showToast('Giữ lại ít nhất 1 chip.', 'err');
+      return;
+    }
+    const updated = current.filter((x) => x !== val);
+    saveCustomChips(updated);
+    showToast(`Đã xóa chip ${formatChipLabel(val)}.`);
+    ctx.onChange();
+  });
+
+  root.querySelector('#reset-custom-chips')?.addEventListener('click', () => {
+    if (!confirm('Khôi phục danh sách chip mặc định (2k, 5k, 10k, 20k, 50k, 100k)?')) return;
+    saveCustomChips([2000, 5000, 10000, 20000, 50000, 100000]);
+    showToast('Đã khôi phục danh sách chip mặc định.');
+    ctx.onChange();
+  });
+
   root.querySelector('#add-member-toggle')?.addEventListener('click', () => {
     const dropdown = root.querySelector('#add-member-dropdown');
     if (!dropdown) return;
@@ -562,19 +872,65 @@ function renderEditor(root, store, session, ctx) {
     ctx.onChange();
   });
 
+  on(root, 'click', '[data-direct-chip]', (_e, btn) => {
+    if (!selectedId || !amountInput) return;
+    const n = Number(btn.getAttribute('data-direct-chip'));
+    const dirVal = btn.getAttribute('data-dir');
+    if (!n || n <= 0) return;
+
+    const targetDir = dirVal === 'owed' ? 'owed' : 'owe';
+    const isDirectionChange = draft.direction !== targetDir;
+    draft.direction = targetDir;
+
+    const hiddenDir = /** @type {HTMLInputElement | null} */ (
+      form?.querySelector('input[name="direction"]')
+    );
+    if (hiddenDir) hiddenDir.value = targetDir;
+    syncSignBtnUI();
+
+    const current = parseAmount(amountInput.value) || 0;
+    const next = isDirectionChange || current <= 0 ? n : current + n;
+    amountInput.value = formatChipInputVal(next);
+    if (!editingId) draft.amount = amountInput.value;
+    updateSuffixVisibility();
+    syncActiveChipHighlight();
+  });
+
   on(root, 'click', '[data-chip]', (_e, btn) => {
     if (!selectedId || !amountInput) return;
     const n = Number(btn.getAttribute('data-chip'));
     if (n === 0) {
       amountInput.value = '';
       if (!editingId) draft.amount = '';
+      updateSuffixVisibility();
+      syncActiveChipHighlight();
       amountInput.focus();
       return;
     }
     const current = parseAmount(amountInput.value) || 0;
     const next = current > 0 ? current + n : n;
-    amountInput.value = formatVnd(next).replace(' ₫', '');
+    amountInput.value = formatChipInputVal(next);
     if (!editingId) draft.amount = amountInput.value;
+    updateSuffixVisibility();
+    syncActiveChipHighlight();
+  });
+
+  on(root, 'click', '[data-mult]', (_e, btn) => {
+    if (!selectedId || !amountInput) return;
+    const m = Number(btn.getAttribute('data-mult'));
+    if (!m || m <= 0) return;
+    const current = parseAmount(amountInput.value);
+    let next = 0;
+    if (current && current > 0) {
+      next = current * m;
+    } else {
+      next = 2000 * m;
+    }
+    amountInput.value = formatChipInputVal(next);
+    if (!editingId) draft.amount = amountInput.value;
+    updateSuffixVisibility();
+    syncActiveChipHighlight();
+    amountInput.focus();
   });
 
   on(root, 'click', '[data-filter]', (_e, btn) => {
@@ -626,10 +982,10 @@ function renderEditor(root, store, session, ctx) {
 
     if (!selectedId) return fail('Chọn người trước.');
 
-    const fd = new FormData(form);
-    const direction = fd.get('direction') === 'owed' ? 'owed' : 'owe';
-    const amount = parseAmount(String(fd.get('amount') || ''));
-    const note = String(fd.get('note') || '').trim();
+    const direction = draft.direction === 'owed' ? 'owed' : 'owe';
+    const amount = parseAmount(String(amountInput?.value || ''));
+    const noteEl = /** @type {HTMLInputElement | null} */ (form?.querySelector('input[name="note"]'));
+    const note = String(noteEl?.value || '').trim();
 
     if (amount === null || amount <= 0) return fail('Nhập số tiền hợp lệ.');
 

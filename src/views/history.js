@@ -12,16 +12,22 @@ import {
 import { formatVnd } from '../lib/money.js';
 import { escapeHtml, formatDateTime, on, showToast } from '../lib/ui.js';
 import { resetScoresUiState, setEditingScoreSession } from './scores.js';
-import { drawCumulativeScoreChart, drawDebtTrendChart } from '../lib/charts.js';
+import {
+  drawCumulativeScoreChart,
+  drawDebtTrendChart,
+  drawMemberSummaryBarChart,
+} from '../lib/charts.js';
 import { resetDebtsUiState, setEditingDebt } from './debts.js';
 import { resetMembersUiState } from './members.js';
 
 /** @type {'scores' | 'debts'} */
 let tab = 'scores';
+let filterMemberId = 'all';
 
 /** Reset ephemeral UI after wipe / import */
 export function resetHistoryUiState() {
   tab = 'scores';
+  filterMemberId = 'all';
 }
 
 function resetAllUiState() {
@@ -39,8 +45,18 @@ export function renderHistory(root, ctx) {
   const store = loadStore();
   const names = memberNameMap(store.members);
   const nameOf = (id) => names.get(id) || '?';
-  const sessions = sortByUpdatedDesc(store.scoreSessions);
-  const debtSessions = sortByUpdatedDesc(store.debtSessions || []);
+  const allSessions = sortByUpdatedDesc(store.scoreSessions);
+  const allDebtSessions = sortByUpdatedDesc(store.debtSessions || []);
+
+  const sessions = allSessions.filter((s) => {
+    if (filterMemberId === 'all') return true;
+    return (s.memberIds || []).includes(filterMemberId);
+  });
+
+  const debtSessions = allDebtSessions.filter((s) => {
+    if (filterMemberId === 'all') return true;
+    return (s.memberIds || []).includes(filterMemberId);
+  });
 
   /** @type {Map<string, typeof store.debtNotes>} Notes grouped once instead of filtering per session */
   const notesBySession = new Map();
@@ -53,7 +69,23 @@ export function renderHistory(root, ctx) {
   root.innerHTML = `
     <section class="panel">
       ${pageHeading('history', 'Lịch sử')}
-      <p class="muted">Xem lại, mở chi tiết hoặc dọn dữ liệu máy này.</p>
+      <p class="muted">Xem lại, lọc theo thành viên, xem biểu đồ hoặc dọn dữ liệu máy này.</p>
+
+      <div class="history-filter-row">
+        <label class="history-filter-label">
+          <span>Lọc theo thành viên:</span>
+          <select id="history-member-filter" class="history-filter-select">
+            <option value="all" ${filterMemberId === 'all' ? 'selected' : ''}>Tất cả thành viên (${store.members.length})</option>
+            ${store.members
+              .map(
+                (m) =>
+                  `<option value="${m.id}" ${filterMemberId === m.id ? 'selected' : ''}>${escapeHtml(m.name)}</option>`
+              )
+              .join('')}
+          </select>
+        </label>
+      </div>
+
       <div class="tabs" role="tablist" aria-label="Loại lịch sử">
         <button type="button" class="tab ${tab === 'scores' ? 'is-active' : ''}" role="tab" aria-selected="${tab === 'scores'}" aria-controls="history-panel" id="tab-scores" data-tab="scores">Phiên điểm (${sessions.length})</button>
         <button type="button" class="tab ${tab === 'debts' ? 'is-active' : ''}" role="tab" aria-selected="${tab === 'debts'}" aria-controls="history-panel" id="tab-debts" data-tab="debts">Phiên nợ (${debtSessions.length})</button>
@@ -63,7 +95,7 @@ export function renderHistory(root, ctx) {
         ${
           tab === 'scores'
             ? sessions.length === 0
-              ? `<p class="empty">Chưa có phiên điểm. <a class="inline-link" href="#/scores">Tạo phiên mới</a></p>`
+              ? `<p class="empty">Chưa có phiên điểm${filterMemberId !== 'all' ? ' của thành viên này' : ''}. <a class="inline-link" href="#/scores">Tạo phiên mới</a></p>`
               : `<ul class="list">${sessions
                   .map((s) => {
                     const playerNames = s.memberIds.map((id) => nameOf(id)).join(', ');
@@ -85,7 +117,7 @@ export function renderHistory(root, ctx) {
                   })
                   .join('')}</ul>`
             : debtSessions.length === 0
-              ? `<p class="empty">Chưa có phiên nợ. <a class="inline-link" href="#/debts">Tạo phiên nợ</a></p>`
+              ? `<p class="empty">Chưa có phiên nợ${filterMemberId !== 'all' ? ' của thành viên này' : ''}. <a class="inline-link" href="#/debts">Tạo phiên nợ</a></p>`
               : `<ul class="list">${debtSessions
                   .map((s) => {
                     const notes = notesBySession.get(s.id) || [];
@@ -109,11 +141,14 @@ export function renderHistory(root, ctx) {
         }
       </div>
 
+      <h3 class="subhead">Biểu đồ tổng kết thành viên</h3>
+      <canvas id="member-summary-chart" width="600" height="220" style="width:100%;max-width:600px;height:220px;display:block;margin:0.5rem auto 1.5rem;"></canvas>
+
       <h3 class="subhead">Xu hướng điểm tích lũy</h3>
-      <canvas id="score-trend" width="600" height="220" style="width:100%;max-width:600px;height:220px;display:block;margin:0.5rem auto 1rem;"></canvas>
+      <canvas id="score-trend" width="600" height="220" style="width:100%;max-width:600px;height:220px;display:block;margin:0.5rem auto 1.5rem;"></canvas>
 
       <h3 class="subhead">Xu hướng nợ tích lũy</h3>
-      <canvas id="debt-trend" width="600" height="220" style="width:100%;max-width:600px;height:220px;display:block;margin:0.5rem auto 1rem;"></canvas>
+      <canvas id="debt-trend" width="600" height="220" style="width:100%;max-width:600px;height:220px;display:block;margin:0.5rem auto 1.5rem;"></canvas>
 
       <div class="data-tools">
         <h3 class="subhead">Dữ liệu máy này</h3>
@@ -129,6 +164,11 @@ export function renderHistory(root, ctx) {
       </div>
     </section>
   `;
+
+  root.querySelector('#history-member-filter')?.addEventListener('change', (e) => {
+    filterMemberId = /** @type {HTMLSelectElement} */ (e.target).value;
+    ctx.onChange();
+  });
 
   on(root, 'click', '[data-tab]', (_e, btn) => {
     tab = /** @type {'scores'|'debts'} */ (btn.getAttribute('data-tab'));
@@ -173,11 +213,16 @@ export function renderHistory(root, ctx) {
     }
   });
 
+  const summaryCanvas = /** @type {HTMLCanvasElement | null} */ (
+    root.querySelector('#member-summary-chart')
+  );
+  if (summaryCanvas) drawMemberSummaryBarChart(summaryCanvas, store, filterMemberId);
+
   const scoreCanvas = /** @type {HTMLCanvasElement | null} */ (root.querySelector('#score-trend'));
-  if (scoreCanvas) drawCumulativeScoreChart(scoreCanvas, store);
+  if (scoreCanvas) drawCumulativeScoreChart(scoreCanvas, store, filterMemberId);
 
   const debtCanvas = /** @type {HTMLCanvasElement | null} */ (root.querySelector('#debt-trend'));
-  if (debtCanvas) drawDebtTrendChart(debtCanvas, store);
+  if (debtCanvas) drawDebtTrendChart(debtCanvas, store, filterMemberId);
 
   root.querySelector('#export-btn')?.addEventListener('click', () => {
     downloadBackup();

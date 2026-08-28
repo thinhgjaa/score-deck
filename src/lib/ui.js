@@ -139,5 +139,5 @@ export function statusBadge(status) {
 /** @param {'owe'|'owed'} direction */
 export function directionBadge(direction) {
   const owed = direction === 'owed';
-  return `<span class="badge ${owed ? 'badge-owed' : 'badge-owe'}">${owed ? 'Họ nợ tôi' : 'Tôi nợ'}</span>`;
+  return `<span class="badge ${owed ? 'badge-owed' : 'badge-owe'}">${owed ? 'Họ nợ tôi' : 'Tôi nợ họ'}</span>`;
 }

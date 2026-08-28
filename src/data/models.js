@@ -72,7 +72,7 @@ export function createScoreSession(input) {
 }
 
 /**
- * @param {{ title?: string, memberIds: string[] }} input
+ * @param {{ title?: string, memberIds: string[], stakePreset?: string }} input
  */
 export function createDebtSession(input) {
   const now = nowIso();
@@ -80,6 +80,7 @@ export function createDebtSession(input) {
     id: createId(),
     title: (input.title || '').trim(),
     memberIds: [...input.memberIds],
+    stakePreset: typeof input.stakePreset === 'string' ? input.stakePreset : '2-4k',
     createdAt: now,
     updatedAt: now,
   };
@@ -148,6 +149,7 @@ export function normalizeDebtSession(raw) {
     id: raw.id,
     title: typeof raw.title === 'string' ? raw.title : '',
     memberIds,
+    stakePreset: typeof raw.stakePreset === 'string' ? raw.stakePreset : '2-4k',
     createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : nowIso(),
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : nowIso(),
   };

@@ -327,9 +327,10 @@ function formatDayMonth(t) {
  * 2. Cumulative score trend across all sessions over time.
  * @param {HTMLCanvasElement} canvas
  * @param {any} store
+ * @param {string} [filterMemberId]
  */
-export function drawCumulativeScoreChart(canvas, store) {
-  activeCharts.set(canvas, () => drawCumulativeScoreChart(canvas, store));
+export function drawCumulativeScoreChart(canvas, store, filterMemberId = 'all') {
+  activeCharts.set(canvas, () => drawCumulativeScoreChart(canvas, store, filterMemberId));
   const sessions = [...(store.scoreSessions || [])].sort(
     (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
   );
@@ -339,8 +340,14 @@ export function drawCumulativeScoreChart(canvas, store) {
   }
 
   const memberIdSet = new Set(sessions.flatMap((s) => s.memberIds || []));
-  const members = store.members.filter((m) => memberIdSet.has(m.id));
-  if (members.length === 0) return;
+  let members = store.members.filter((m) => memberIdSet.has(m.id));
+  if (filterMemberId && filterMemberId !== 'all') {
+    members = members.filter((m) => m.id === filterMemberId);
+  }
+  if (members.length === 0) {
+    drawEmpty(canvas, 'Không có dữ liệu điểm cho thành viên này');
+    return;
+  }
 
   /** @type {Map<string, number[]>} */
   const seriesMap = new Map(members.map((m) => [m.id, []]));
@@ -366,9 +373,10 @@ export function drawCumulativeScoreChart(canvas, store) {
  * 3. Open-debt balance per debt session over time.
  * @param {HTMLCanvasElement} canvas
  * @param {any} store
+ * @param {string} [filterMemberId]
  */
-export function drawDebtTrendChart(canvas, store) {
-  activeCharts.set(canvas, () => drawDebtTrendChart(canvas, store));
+export function drawDebtTrendChart(canvas, store, filterMemberId = 'all') {
+  activeCharts.set(canvas, () => drawDebtTrendChart(canvas, store, filterMemberId));
   const debtSessions = [...(store.debtSessions || [])].sort(
     (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
   );
@@ -378,8 +386,14 @@ export function drawDebtTrendChart(canvas, store) {
   }
 
   const memberIdSet = new Set(debtSessions.flatMap((s) => s.memberIds || []));
-  const members = store.members.filter((m) => memberIdSet.has(m.id));
-  if (members.length === 0) return;
+  let members = store.members.filter((m) => memberIdSet.has(m.id));
+  if (filterMemberId && filterMemberId !== 'all') {
+    members = members.filter((m) => m.id === filterMemberId);
+  }
+  if (members.length === 0) {
+    drawEmpty(canvas, 'Không có dữ liệu nợ cho thành viên này');
+    return;
+  }
 
   // One pass over all notes instead of filtering per session × member.
   /** @type {Map<string, Map<string, number>>} sessionId -> memberId -> net */
@@ -404,4 +418,113 @@ export function drawDebtTrendChart(canvas, store) {
     showPoints: true,
     legend: 'top',
   });
+}
+
+/**
+ * 4. Member summary bar chart comparing total score and open net debt balance.
+ * @param {HTMLCanvasElement} canvas
+ * @param {any} store
+ * @param {string} [filterMemberId]
+ */
+export function drawMemberSummaryBarChart(canvas, store, filterMemberId = 'all') {
+  activeCharts.set(canvas, () => drawMemberSummaryBarChart(canvas, store, filterMemberId));
+  let members = store.members || [];
+  if (filterMemberId && filterMemberId !== 'all') {
+    members = members.filter((m) => m.id === filterMemberId);
+  }
+  if (members.length === 0) {
+    drawEmpty(canvas, 'Chưa có dữ liệu thành viên');
+    return;
+  }
+
+  const sized = setupCanvas(canvas);
+  if (!sized) return;
+  const { ctx, w, h } = sized;
+
+  const data = members.map((m) => {
+    let scoreSum = 0;
+    for (const s of store.scoreSessions || []) {
+      if (s.totals && s.totals[m.id] !== undefined) {
+        scoreSum += s.totals[m.id];
+      }
+    }
+    let debtNet = 0;
+    for (const d of store.debtNotes || []) {
+      if (d.memberId === m.id && d.status === 'open') {
+        debtNet += d.direction === 'owed' ? d.amount : -d.amount;
+      }
+    }
+    return { name: m.name, scoreSum, debtNet };
+  });
+
+  drawBackground(ctx, w, h);
+
+  const pad = { top: 35, right: 20, bottom: 35, left: 20 };
+  const cw = w - pad.left - pad.right;
+  const ch = h - pad.top - pad.bottom;
+
+  const barCount = data.length;
+  if (barCount === 0) return;
+
+  const groupWidth = cw / barCount;
+  const barWidth = Math.min(Math.max(groupWidth * 0.28, 14), 28);
+  const zeroY = pad.top + ch / 2;
+
+  let maxScore = Math.max(...data.map((d) => Math.abs(d.scoreSum)), 10);
+  let maxDebt = Math.max(...data.map((d) => Math.abs(d.debtNet / 1000)), 10);
+
+  // Baseline
+  ctx.strokeStyle = 'rgba(224, 180, 90, 0.4)';
+  ctx.setLineDash([3, 3]);
+  ctx.beginPath();
+  ctx.moveTo(pad.left, zeroY);
+  ctx.lineTo(w - pad.right, zeroY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  data.forEach((d, i) => {
+    const cx = pad.left + groupWidth * i + groupWidth / 2;
+
+    // Score bar
+    const scoreH = (d.scoreSum / maxScore) * (ch / 2.5);
+    ctx.fillStyle = d.scoreSum >= 0 ? '#7cb87c' : '#c97c7c';
+    const scoreY = scoreH >= 0 ? zeroY - scoreH : zeroY;
+    ctx.fillRect(cx - barWidth - 2, scoreY, barWidth, Math.max(Math.abs(scoreH), 2));
+
+    // Score label on top/bottom of bar
+    ctx.font = `10px ${FONT}`;
+    ctx.fillStyle = d.scoreSum >= 0 ? '#7cb87c' : '#c97c7c';
+    ctx.textAlign = 'center';
+    ctx.fillText(`${d.scoreSum > 0 ? '+' : ''}${d.scoreSum}`, cx - barWidth / 2 - 2, scoreH >= 0 ? scoreY - 4 : scoreY + Math.abs(scoreH) + 12);
+
+    // Debt net bar (in 1000s for scale)
+    const debtScaled = d.debtNet / 1000;
+    const debtH = (debtScaled / maxDebt) * (ch / 2.5);
+    ctx.fillStyle = d.debtNet >= 0 ? '#e0b45a' : '#7c9ec9';
+    const debtY = debtH >= 0 ? zeroY - debtH : zeroY;
+    ctx.fillRect(cx + 2, debtY, barWidth, Math.max(Math.abs(debtH), 2));
+
+    // Debt label
+    ctx.fillStyle = d.debtNet >= 0 ? '#e0b45a' : '#7c9ec9';
+    const debtText = d.debtNet === 0 ? '0' : `${d.debtNet > 0 ? '+' : ''}${Math.round(debtScaled)}k`;
+    ctx.fillText(debtText, cx + barWidth / 2 + 2, debtH >= 0 ? debtY - 4 : debtY + Math.abs(debtH) + 12);
+
+    // Member Name
+    ctx.font = `bold 11px ${FONT}`;
+    ctx.fillStyle = '#eef5ea';
+    ctx.fillText(d.name, cx, h - 8);
+  });
+
+  // Legend at top
+  ctx.font = `11px ${FONT}`;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#7cb87c';
+  ctx.fillRect(pad.left + 10, 10, 10, 10);
+  ctx.fillStyle = '#eef5ea';
+  ctx.fillText('Điểm tích lũy', pad.left + 25, 18);
+
+  ctx.fillStyle = '#e0b45a';
+  ctx.fillRect(pad.left + 130, 10, 10, 10);
+  ctx.fillStyle = '#eef5ea';
+  ctx.fillText('Dư nợ ròng (k VNĐ)', pad.left + 145, 18);
 }

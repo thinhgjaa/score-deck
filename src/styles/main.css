@@ -84,8 +84,15 @@ body {
 .topbar {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 0.85rem;
   padding: 0.35rem 0 1.15rem;
+}
+
+.brand-left {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
 }
 
 .brand-mark {
@@ -920,31 +927,43 @@ legend {
 
 .summary-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.55rem;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.45rem;
   margin: 0.85rem 0 0.25rem;
 }
 
 .summary-chip {
-  padding: 0.85rem 0.95rem;
+  padding: 0.75rem 0.65rem;
   border-radius: var(--radius);
   background: var(--surface);
   border: 1px solid var(--border);
+  min-width: 0;
 }
 
 .summary-chip__label {
   display: block;
-  font-size: 0.72rem;
+  font-size: 0.68rem;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   opacity: 0.85;
-  margin-bottom: 0.25rem;
+  margin-bottom: 0.2rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .summary-chip strong {
   font-family: var(--display);
-  font-size: 1.15rem;
+  font-size: clamp(0.88rem, 3.2vw, 1.15rem);
   letter-spacing: -0.02em;
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.summary-chip.net-zero strong {
+  color: var(--muted);
 }
 
 .person-grid {
@@ -993,17 +1012,36 @@ legend {
   color: var(--muted);
 }
 
-/* Add member dropdown */
-.add-member-row {
-  margin-bottom: 1rem;
+/* Section head row with action button */
+.section-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 1.35rem 0 0.65rem;
+}
+
+.section-head-row .subhead {
+  margin: 0;
+}
+
+.add-member-wrap {
+  position: relative;
 }
 
 .add-member-dropdown {
-  margin-top: 0.5rem;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.35rem);
+  z-index: 15;
+  min-width: 220px;
+  margin-top: 0;
   padding: 0.75rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: rgba(15, 31, 22, 0.96);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--shadow);
 }
 
 .add-member-hint {
@@ -1095,6 +1133,124 @@ legend {
   letter-spacing: -0.02em;
 }
 
+.chips-row-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.chips-row-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.chips-row-label.pos-label {
+  color: var(--ok);
+}
+
+.chips-row-label.neg-label {
+  color: var(--danger);
+}
+
+.link-btn {
+  background: transparent;
+  border: none;
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+  text-decoration: underline;
+}
+
+.chip-item {
+  position: relative;
+  display: inline-flex;
+}
+
+.chip-del-badge {
+  position: absolute;
+  top: -5px;
+  right: -3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  border: none;
+  font-size: 11px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+  line-height: 1;
+  padding: 0;
+}
+
+.chip-del-badge:hover {
+  transform: scale(1.2);
+}
+
+.chip-pos {
+  background: rgba(126, 217, 164, 0.12);
+  color: var(--ok);
+  border-color: rgba(126, 217, 164, 0.35);
+}
+
+.chip-pos:hover:not(:disabled) {
+  background: rgba(126, 217, 164, 0.22);
+  border-color: rgba(126, 217, 164, 0.55);
+}
+
+.chip-pos.is-active {
+  background: rgba(126, 217, 164, 0.28);
+  border-color: var(--ok);
+  box-shadow: 0 0 0 2px rgba(126, 217, 164, 0.4);
+}
+
+.chip-neg {
+  background: rgba(239, 138, 120, 0.12);
+  color: var(--danger);
+  border-color: rgba(239, 138, 120, 0.35);
+}
+
+.chip-neg:hover:not(:disabled) {
+  background: rgba(239, 138, 120, 0.22);
+  border-color: rgba(239, 138, 120, 0.55);
+}
+
+.chip-neg.is-active {
+  background: rgba(239, 138, 120, 0.28);
+  border-color: var(--danger);
+  box-shadow: 0 0 0 2px rgba(239, 138, 120, 0.4);
+}
+
+.btn-xs {
+  padding: 0.22rem 0.45rem;
+  font-size: 0.72rem;
+  border-radius: 6px;
+}
+
+.add-chip-inline {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.6rem;
+  background: rgba(8, 17, 12, 0.4);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.add-chip-inline input {
+  flex: 1;
+  padding: 0.35rem 0.55rem;
+  font-size: 0.78rem;
+}
+
 .amount-chips {
   display: flex;
   flex-wrap: wrap;
@@ -1119,6 +1275,36 @@ legend {
   cursor: not-allowed;
 }
 
+.history-filter-row {
+  margin: 0.8rem 0 1.2rem;
+  padding: 0.6rem 0.9rem;
+  background: rgba(8, 17, 12, 0.45);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.history-filter-label {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.history-filter-select {
+  flex: 1;
+  max-width: 280px;
+  padding: 0.45rem 0.8rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  font: inherit;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
 .chip:not(:disabled):active {
   transform: scale(0.97);
 }
@@ -1127,11 +1313,95 @@ legend {
   color: var(--muted);
 }
 
-.amount-field input {
+.amount-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  width: 100%;
+}
+
+.sign-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex-shrink: 0;
+  border-radius: 8px;
+  font-size: 1.25rem;
+  font-weight: 800;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  cursor: pointer;
+  user-select: none;
+  transition: all 0.15s ease;
+  line-height: 1;
+}
+
+.sign-toggle-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.sign-toggle-btn.sign-pos {
+  background: rgba(126, 217, 164, 0.15);
+  color: var(--ok);
+  border-color: rgba(126, 217, 164, 0.4);
+}
+
+.sign-toggle-btn.sign-pos:hover:not(:disabled) {
+  background: rgba(126, 217, 164, 0.28);
+}
+
+.sign-toggle-btn.sign-neg {
+  background: rgba(239, 138, 120, 0.15);
+  color: var(--danger);
+  border-color: rgba(239, 138, 120, 0.4);
+}
+
+.sign-toggle-btn.sign-neg:hover:not(:disabled) {
+  background: rgba(239, 138, 120, 0.28);
+}
+
+.amount-input-wrap input {
   font-size: 1.15rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
+  padding-right: 5.2rem;
+}
+
+.amount-suffix {
+  position: absolute;
+  right: 0.9rem;
+  pointer-events: none;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--accent);
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+.amount-preview {
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin-top: 0.35rem;
+  padding: 0.38rem 0.7rem;
+  border-radius: 8px;
+  background: rgba(224, 180, 90, 0.09);
+  border: 1px solid rgba(224, 180, 90, 0.25);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: fit-content;
+}
+
+.amount-preview strong {
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 0.95rem;
 }
 
 .note-details {
@@ -1426,4 +1696,342 @@ legend {
     grid-template-columns: 240px minmax(0, 1fr);
     column-gap: 2rem;
   }
+}
+
+/* ==========================================================================
+   GOD OF WEALTH (THẦN TÀI) MODAL & BUTTON STYLES
+   ========================================================================== */
+.god-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 215, 0, 0.6);
+  background: linear-gradient(135deg, #e67e22, #d35400, #f1c40f);
+  color: #fff;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(230, 126, 34, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+.god-btn:hover {
+  transform: translateY(-2px) scale(1.04);
+  box-shadow: 0 6px 20px rgba(241, 196, 15, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+.god-btn-icon {
+  font-size: 1.1rem;
+  animation: pulseRotate 2s infinite ease-in-out;
+}
+
+@keyframes pulseRotate {
+  0%, 100% { transform: scale(1) rotate(0deg); }
+  50% { transform: scale(1.2) rotate(8deg); }
+}
+
+.god-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(10, 18, 12, 0.88);
+  backdrop-filter: blur(10px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+
+.god-modal-overlay[hidden] {
+  display: none;
+}
+
+.god-modal-overlay.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.god-modal-card {
+  width: 100%;
+  max-width: 520px;
+  background: linear-gradient(165deg, #1f0f0c 0%, #150806 100%);
+  border: 2px solid rgba(241, 196, 15, 0.55);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.85), 0 0 35px rgba(241, 196, 15, 0.25);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transform: scale(0.92);
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.god-modal-overlay.is-open .god-modal-card {
+  transform: scale(1);
+}
+
+.god-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.8rem 1rem;
+  background: rgba(241, 196, 15, 0.08);
+  border-bottom: 1px solid rgba(241, 196, 15, 0.2);
+}
+
+.god-badge {
+  display: inline-block;
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #f1c40f;
+  letter-spacing: 0.05em;
+  margin-bottom: 0.15rem;
+}
+
+.god-title {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.god-close-btn {
+  padding: 0.4rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.1);
+  color: #eee;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.god-close-btn:hover {
+  background: rgba(239, 138, 120, 0.3);
+  color: #fff;
+  border-color: rgba(239, 138, 120, 0.6);
+}
+
+.god-gallery-body {
+  padding: 1rem;
+}
+
+.god-main-image-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  border: 2px solid rgba(241, 196, 15, 0.4);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  background: #000;
+}
+
+.god-active-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: opacity 0.2s ease;
+}
+
+.god-image-caption {
+  position: absolute;
+  bottom: 0;
+  inset-x: 0;
+  padding: 0.75rem 0.85rem;
+  background: linear-gradient(0deg, rgba(0, 0, 0, 0.85) 0%, transparent 100%);
+  color: #f1c40f;
+  font-size: 0.92rem;
+  font-weight: 700;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+  text-align: center;
+}
+
+.god-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 50%;
+  border: 1px solid rgba(241, 196, 15, 0.5);
+  background: rgba(15, 20, 15, 0.75);
+  color: #fff;
+  font-size: 1.4rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  transition: all 0.15s ease;
+}
+
+.god-arrow:hover {
+  background: #f1c40f;
+  color: #000;
+  transform: translateY(-50%) scale(1.1);
+}
+
+.god-arrow-prev { left: 0.5rem; }
+.god-arrow-next { right: 0.5rem; }
+
+.god-category-tabs {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0.85rem 0 0.6rem;
+}
+
+.god-cat-btn {
+  flex: 1;
+  padding: 0.4rem 0.5rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(241, 196, 15, 0.3);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.god-cat-btn:hover {
+  background: rgba(241, 196, 15, 0.12);
+  color: #fff;
+}
+
+.god-cat-btn.is-active {
+  background: rgba(241, 196, 15, 0.25);
+  border-color: #f1c40f;
+  color: #f1c40f;
+}
+
+.god-thumbs-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.45rem;
+}
+
+.god-thumb-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.3rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(241, 196, 15, 0.25);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.god-thumb-btn span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  font-size: 0.68rem;
+}
+
+.god-thumb-btn img {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.god-thumb-btn:hover {
+  border-color: rgba(241, 196, 15, 0.6);
+  background: rgba(241, 196, 15, 0.1);
+}
+
+.god-thumb-btn.is-active {
+  border-color: #f1c40f;
+  background: rgba(241, 196, 15, 0.2);
+  box-shadow: 0 0 0 2px rgba(241, 196, 15, 0.4);
+}
+
+.god-modal-footer {
+  padding: 0.8rem 1rem;
+  border-top: 1px solid rgba(241, 196, 15, 0.2);
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.god-action-close-btn {
+  width: 100%;
+  background: linear-gradient(135deg, #e67e22, #f1c40f) !important;
+  color: #000 !important;
+  font-weight: 800 !important;
+  border: none !important;
+  padding: 0.65rem 1rem !important;
+  font-size: 0.92rem !important;
+}
+
+.god-action-close-btn:hover {
+  filter: brightness(1.1);
+}
+
+/* ==========================================================================
+   GOLD BLESSING EFFECT & CONFETTI ANIMATION
+   ========================================================================== */
+.gold-confetti-container {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10000;
+  overflow: hidden;
+}
+
+.gold-particle {
+  position: absolute;
+  user-select: none;
+  animation: fallAndSpin linear forwards;
+  filter: drop-shadow(0 4px 10px rgba(241, 196, 15, 0.7));
+}
+
+@keyframes fallAndSpin {
+  0% {
+    transform: translateY(-50px) rotate(0deg) scale(0.6);
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(105vh) rotate(720deg) scale(1.3);
+    opacity: 0;
+  }
+}
+
+@keyframes blessingGlow {
+  0% {
+    box-shadow: 0 0 0 0 rgba(241, 196, 15, 0.9), 0 12px 40px rgba(0, 0, 0, 0.85);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow: 0 0 70px 25px rgba(241, 196, 15, 0.85), 0 12px 40px rgba(0, 0, 0, 0.85);
+    transform: scale(1.03);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(241, 196, 15, 0), 0 12px 40px rgba(0, 0, 0, 0.85);
+    transform: scale(1);
+  }
+}
+
+.god-modal-card.is-blessed {
+  animation: blessingGlow 1.1s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
