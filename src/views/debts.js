@@ -184,9 +184,10 @@ function renderList(root, store, ctx) {
       <p class="muted">Tạo phiên chơi linh động số tiền, chọn người rồi ghi nợ nhanh.</p>
       <div class="layout-split">
         <div class="layout-split__aside">
-          ${store.members.length < 1
-      ? `<p class="callout">Cần ít nhất 1 thành viên. <a class="inline-link" href="#/members">Thêm thành viên</a></p>`
-      : `
+          ${
+            store.members.length < 1
+              ? `<p class="callout">Cần ít nhất 1 thành viên. <a class="inline-link" href="#/members">Thêm thành viên</a></p>`
+              : `
           <form id="new-debt-session" class="stack-form">
             <label>
               Tiêu đề (tuỳ chọn)
@@ -196,35 +197,36 @@ function renderList(root, store, ctx) {
               <legend>Chọn người trong phiên (≥ 1)</legend>
               <div class="check-grid">
                 ${store.members
-        .map((m) => {
-          const checked = sessionDraft.memberIds.includes(m.id) ? 'checked' : '';
-          return `
+                  .map((m) => {
+                    const checked = sessionDraft.memberIds.includes(m.id) ? 'checked' : '';
+                    return `
                   <label class="check">
                     <input type="checkbox" name="member" value="${m.id}" ${checked} />
                     <span>${escapeHtml(m.name)}</span>
                   </label>`;
-        })
-        .join('')}
+                  })
+                  .join('')}
               </div>
             </fieldset>
             <p id="debt-session-error" class="form-error" hidden></p>
             <button type="submit" class="btn btn-primary btn-block">Tạo phiên nợ</button>
           </form>`
-    }
+          }
         </div>
         <div class="layout-split__main">
           <h3 class="subhead">Phiên gần đây</h3>
           <ul class="list">
-            ${recent.length === 0
-      ? `<li class="empty">Chưa có phiên nợ. Tạo phiên bên trái để bắt đầu ghi.</li>`
-      : recent
-        .map((s) => {
-          const notes = notesBySession.get(s.id) || [];
-          const { myOwe, theyOwe, openCount: openN } = sumDebtTotals(notes);
-          const playerNames = s.memberIds.map((id) => names.get(id) || '?').join(', ');
-          const totalNet = theyOwe - myOwe;
-          const totalNetTxt = totalNet === 0 ? 'hòa (0 ₫)' : totalNet > 0 ? `+${formatVnd(totalNet)}` : formatVnd(totalNet);
-          return `
+            ${
+              recent.length === 0
+                ? `<li class="empty">Chưa có phiên nợ. Tạo phiên bên trái để bắt đầu ghi.</li>`
+                : recent
+                    .map((s) => {
+                      const notes = notesBySession.get(s.id) || [];
+                      const { myOwe, theyOwe, openCount: openN } = sumDebtTotals(notes);
+                      const playerNames = s.memberIds.map((id) => names.get(id) || '?').join(', ');
+                      const totalNet = theyOwe - myOwe;
+                      const totalNetTxt = totalNet === 0 ? 'hòa (0 ₫)' : totalNet > 0 ? `+${formatVnd(totalNet)}` : formatVnd(totalNet);
+                      return `
                   <li class="list-item list-item--stack">
                     <div>
                       <div class="list-item__name">${escapeHtml(s.title || 'Phiên không tên')}</div>
@@ -233,9 +235,9 @@ function renderList(root, store, ctx) {
                     </div>
                     <button type="button" class="btn btn-ghost" data-open="${s.id}">Mở</button>
                   </li>`;
-        })
-        .join('')
-    }
+                    })
+                    .join('')
+            }
           </ul>
         </div>
       </div>
@@ -252,14 +254,14 @@ function renderList(root, store, ctx) {
   form?.addEventListener('change', (e) => {
     const t = /** @type {HTMLElement} */ (e.target);
     if (t instanceof HTMLInputElement && t.type === 'checkbox') {
-      const fd = new FormData(/** @type {HTMLFormElement} */(form));
+      const fd = new FormData(/** @type {HTMLFormElement} */ (form));
       sessionDraft.memberIds = fd.getAll('member').map(String);
     }
   });
 
   form?.addEventListener('submit', (e) => {
     e.preventDefault();
-    const fd = new FormData(/** @type {HTMLFormElement} */(form));
+    const fd = new FormData(/** @type {HTMLFormElement} */ (form));
     sessionDraft.title = String(fd.get('title') || '');
     sessionDraft.memberIds = fd.getAll('member').map(String);
     const err = /** @type {HTMLElement | null} */ (root.querySelector('#debt-session-error'));
@@ -383,73 +385,79 @@ function renderEditor(root, store, session, ctx) {
         </div>
       </div>
 
-      ${members.length === 0
-      ? `<p class="callout">Phiên không còn thành viên hợp lệ.</p>`
-      : `
+      ${
+        members.length === 0
+          ? `<p class="callout">Phiên không còn thành viên hợp lệ.</p>`
+          : `
       <div class="section-head-row">
         <h3 class="subhead">Người trong phiên</h3>
         <div class="add-member-wrap" id="add-member-section">
           <button type="button" class="btn btn-ghost btn-sm" id="add-member-toggle">+ Thêm người</button>
           <div id="add-member-dropdown" class="add-member-dropdown" hidden>
             <p class="muted small add-member-hint">Chọn người để thêm vào phiên:</p>
-            ${store.members.filter((m) => !session.memberIds.includes(m.id)).length === 0
-        ? `<p class="muted small">Tất cả thành viên đã ở trong phiên.</p>`
-        : `<div class="add-member-list">
+            ${
+              store.members.filter((m) => !session.memberIds.includes(m.id)).length === 0
+                ? `<p class="muted small">Tất cả thành viên đã ở trong phiên.</p>`
+                : `<div class="add-member-list">
                     ${store.members
-          .filter((m) => !session.memberIds.includes(m.id))
-          .map(
-            (m) =>
-              `<button type="button" class="add-member-item" data-add-member="${m.id}">${escapeHtml(m.name)}</button>`
-          )
-          .join('')}
+                      .filter((m) => !session.memberIds.includes(m.id))
+                      .map(
+                        (m) =>
+                          `<button type="button" class="add-member-item" data-add-member="${m.id}">${escapeHtml(m.name)}</button>`
+                      )
+                      .join('')}
                   </div>`
-      }
+            }
           </div>
         </div>
       </div>
 
       <div class="person-grid" role="group" aria-label="Chọn người">
         ${members
-        .map((m) => {
-          const net = netOf(m.id);
-          const active = selectedId === m.id ? 'is-active' : '';
-          const netCls = net > 0 ? 'net-pos' : net < 0 ? 'net-neg' : 'net-zero';
-          const netLabel =
-            net === 0 ? 'Hòa' : net > 0 ? `+${formatVnd(net)}` : formatVnd(net);
-          return `
+          .map((m) => {
+            const net = netOf(m.id);
+            const active = selectedId === m.id ? 'is-active' : '';
+            const netCls = net > 0 ? 'net-pos' : net < 0 ? 'net-neg' : 'net-zero';
+            const netLabel =
+              net === 0 ? 'Hòa' : net > 0 ? `+${formatVnd(net)}` : formatVnd(net);
+            return `
             <button type="button" class="person-chip ${active}" data-pick-person="${m.id}" aria-pressed="${selectedId === m.id}">
               <span class="person-chip__name">${escapeHtml(m.name)}</span>
               <span class="person-chip__net ${netCls}">${netLabel}</span>
             </button>`;
-        })
-        .join('')}
+          })
+          .join('')}
       </div>
 
       <form id="debt-quick" class="debt-composer ${selectedId ? 'is-ready' : ''}">
         <div class="debt-composer__head">
           <div>
             <div class="debt-composer__title">
-              ${editing
-        ? 'Sửa giao dịch'
-        : selectedId
-          ? `Ghi với ${escapeHtml(selectedName)}`
-          : 'Chọn người để ghi'
-      }
+              ${
+                editing
+                  ? 'Sửa giao dịch'
+                  : selectedId
+                    ? `Ghi với ${escapeHtml(selectedName)}`
+                    : 'Chọn người để ghi'
+              }
             </div>
-            ${selectedId && !editing
-        ? `<div class="muted small">Số dư phiên: ${selectedNet === 0
-          ? 'hòa'
-          : selectedNet > 0
-            ? `${escapeHtml(selectedName)} đang nợ tôi ${formatVnd(selectedNet)}`
-            : `tôi nợ ${escapeHtml(selectedName)} ${formatVnd(Math.abs(selectedNet))}`
-        }</div>`
-        : ''
-      }
+            ${
+              selectedId && !editing
+                ? `<div class="muted small">Số dư phiên: ${
+                    selectedNet === 0
+                      ? 'hòa'
+                      : selectedNet > 0
+                        ? `${escapeHtml(selectedName)} đang nợ tôi ${formatVnd(selectedNet)}`
+                        : `tôi nợ ${escapeHtml(selectedName)} ${formatVnd(Math.abs(selectedNet))}`
+                  }</div>`
+                : ''
+            }
           </div>
-          ${selectedId && selectedNet !== 0 && !editing
-        ? `<button type="button" class="btn btn-ghost btn-sm" id="settle-btn">Tất toán</button>`
-        : ''
-      }
+          ${
+            selectedId && selectedNet !== 0 && !editing
+              ? `<button type="button" class="btn btn-ghost btn-sm" id="settle-btn">Tất toán</button>`
+              : ''
+          }
         </div>
 
         <input type="hidden" name="direction" value="${dir}" />
@@ -463,14 +471,14 @@ function renderEditor(root, store, session, ctx) {
           </div>
           <div class="amount-chips" aria-label="Họ nợ tôi">
             ${currentChips
-        .map(
-          (n) => `
+              .map(
+                (n) => `
               <div class="chip-item">
                 <button type="button" class="chip chip-pos" data-direct-chip="${n}" data-dir="owed" ${selectedId ? '' : 'disabled'}>+${formatChipLabel(n)}</button>
                 ${isEditingCustomChips ? `<button type="button" class="chip-del-badge" data-del-custom-chip="${n}">×</button>` : ''}
               </div>`
-        )
-        .join('')}
+              )
+              .join('')}
           </div>
         </div>
 
@@ -480,27 +488,28 @@ function renderEditor(root, store, session, ctx) {
           </div>
           <div class="amount-chips" aria-label="Tôi nợ họ">
             ${currentChips
-        .map(
-          (n) => `
+              .map(
+                (n) => `
               <div class="chip-item">
                 <button type="button" class="chip chip-neg" data-direct-chip="${n}" data-dir="owe" ${selectedId ? '' : 'disabled'}>-${formatChipLabel(n)}</button>
                 ${isEditingCustomChips ? `<button type="button" class="chip-del-badge" data-del-custom-chip="${n}">×</button>` : ''}
               </div>`
-        )
-        .join('')}
+              )
+              .join('')}
             <button type="button" class="chip chip-clear" data-chip="0" ${selectedId ? '' : 'disabled'}>Xóa số</button>
           </div>
         </div>
 
-        ${isEditingCustomChips
-        ? `
+        ${
+          isEditingCustomChips
+            ? `
         <div class="add-chip-inline">
           <input id="new-chip-val" type="text" placeholder="Thêm chip (vd: 3k, 15k...)" />
           <button type="button" class="btn btn-primary btn-xs" id="btn-add-chip">+ Thêm</button>
           <button type="button" class="btn btn-ghost btn-xs" id="reset-custom-chips">Khôi phục</button>
         </div>`
-        : ''
-      }
+            : ''
+        }
 
         <label class="amount-field">
           <span>Số tiền (VND) <em class="muted small">(Gõ 2 -> 2.000, 20 -> 20.000)</em></span>
@@ -527,7 +536,7 @@ function renderEditor(root, store, session, ctx) {
           ${editing ? `<button type="button" class="btn btn-ghost" id="cancel-edit">Huỷ</button>` : ''}
         </div>
       </form>`
-    }
+      }
 
       <div class="tabs" role="tablist" aria-label="Lọc giao dịch">
         <button type="button" class="tab ${filter === 'open' ? 'is-active' : ''}" role="tab" aria-selected="${filter === 'open'}" data-filter="open">Còn nợ (${openCount})</button>
@@ -536,14 +545,15 @@ function renderEditor(root, store, session, ctx) {
       </div>
 
       <ul class="list" id="debt-list">
-        ${debts.length === 0
-      ? `<li class="empty">Chưa có giao dịch${filter === 'open' ? ' còn nợ' : ''} trong phiên.</li>`
-      : debts
-        .map((d) => {
-          const isOwed = d.direction === 'owed';
-          const sign = isOwed ? '+' : '-';
-          const colorCls = isOwed ? 'score-pos' : 'score-neg';
-          return `
+        ${
+          debts.length === 0
+            ? `<li class="empty">Chưa có giao dịch${filter === 'open' ? ' còn nợ' : ''} trong phiên.</li>`
+            : debts
+                .map((d) => {
+                  const isOwed = d.direction === 'owed';
+                  const sign = isOwed ? '+' : '-';
+                  const colorCls = isOwed ? 'score-pos' : 'score-neg';
+                  return `
               <li class="list-item list-item--stack" data-id="${d.id}">
                 <div class="list-item__main">
                   <div class="list-item__name">${escapeHtml(debtTitle(d, nameOf))}</div>
@@ -563,9 +573,9 @@ function renderEditor(root, store, session, ctx) {
                   <button type="button" class="btn btn-danger" data-action="delete">Xóa</button>
                 </div>
               </li>`;
-        })
-        .join('')
-    }
+                })
+                .join('')
+        }
       </ul>
     </section>
   `;
@@ -732,7 +742,7 @@ function renderEditor(root, store, session, ctx) {
     queueMicrotask(() => focusFirst(root, '#rename-debt-form input[name="title"]'));
     root.querySelector('#rename-debt-form')?.addEventListener('submit', (e) => {
       e.preventDefault();
-      const fd = new FormData(/** @type {HTMLFormElement} */(e.target));
+      const fd = new FormData(/** @type {HTMLFormElement} */ (e.target));
       const title = String(fd.get('title') || '').trim();
       const { ok } = updateStore((s) => {
         const target = (s.debtSessions || []).find((x) => x.id === session.id);
@@ -871,7 +881,7 @@ function renderEditor(root, store, session, ctx) {
     document.addEventListener(
       'click',
       (e) => {
-        if (!addMemberDropdown.hidden && !addMemberSection.contains(/** @type {Node} */(e.target))) {
+        if (!addMemberDropdown.hidden && !addMemberSection.contains(/** @type {Node} */ (e.target))) {
           addMemberDropdown.hidden = true;
         }
       },
