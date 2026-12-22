@@ -79,11 +79,11 @@ export function renderHistory(root, ctx) {
           <select id="history-member-filter" class="history-filter-select">
             <option value="all" ${filterMemberId === 'all' ? 'selected' : ''}>Tất cả thành viên (${store.members.length})</option>
             ${store.members
-      .map(
-        (m) =>
-          `<option value="${m.id}" ${filterMemberId === m.id ? 'selected' : ''}>${escapeHtml(m.name)}</option>`
-      )
-      .join('')}
+              .map(
+                (m) =>
+                  `<option value="${m.id}" ${filterMemberId === m.id ? 'selected' : ''}>${escapeHtml(m.name)}</option>`
+              )
+              .join('')}
           </select>
         </label>
       </div>
@@ -94,16 +94,17 @@ export function renderHistory(root, ctx) {
       </div>
 
       <div class="tab-panel" id="history-panel" role="tabpanel" aria-labelledby="${tab === 'scores' ? 'tab-scores' : 'tab-debts'}">
-        ${tab === 'scores'
-      ? sessions.length === 0
-        ? `<p class="empty">Chưa có phiên điểm${filterMemberId !== 'all' ? ' của thành viên này' : ''}. <a class="inline-link" href="#/scores">Tạo phiên mới</a></p>`
-        : `<ul class="list">${sessions
-          .map((s) => {
-            const playerNames = s.memberIds.map((id) => nameOf(id)).join(', ');
-            const totals = s.memberIds
-              .map((id) => `${nameOf(id)}: ${s.totals?.[id] ?? 0}`)
-              .join(' · ');
-            return `
+        ${
+          tab === 'scores'
+            ? sessions.length === 0
+              ? `<p class="empty">Chưa có phiên điểm${filterMemberId !== 'all' ? ' của thành viên này' : ''}. <a class="inline-link" href="#/scores">Tạo phiên mới</a></p>`
+              : `<ul class="list">${sessions
+                  .map((s) => {
+                    const playerNames = s.memberIds.map((id) => nameOf(id)).join(', ');
+                    const totals = s.memberIds
+                      .map((id) => `${nameOf(id)}: ${s.totals?.[id] ?? 0}`)
+                      .join(' · ');
+                    return `
                     <li class="list-item list-item--stack" data-score-id="${s.id}">
                       <div>
                         <div class="list-item__name">${escapeHtml(s.title || 'Phiên không tên')}</div>
@@ -115,16 +116,16 @@ export function renderHistory(root, ctx) {
                         <button type="button" class="btn btn-danger" data-action="del-score">Xóa</button>
                       </div>
                     </li>`;
-          })
-          .join('')}</ul>`
-      : debtSessions.length === 0
-        ? `<p class="empty">Chưa có phiên nợ${filterMemberId !== 'all' ? ' của thành viên này' : ''}. <a class="inline-link" href="#/debts">Tạo phiên nợ</a></p>`
-        : `<ul class="list">${debtSessions
-          .map((s) => {
-            const notes = notesBySession.get(s.id) || [];
-            const { myOwe, theyOwe, openCount: openN } = sumDebtTotals(notes);
-            const playerNames = s.memberIds.map((id) => nameOf(id)).join(', ');
-            return `
+                  })
+                  .join('')}</ul>`
+            : debtSessions.length === 0
+              ? `<p class="empty">Chưa có phiên nợ${filterMemberId !== 'all' ? ' của thành viên này' : ''}. <a class="inline-link" href="#/debts">Tạo phiên nợ</a></p>`
+              : `<ul class="list">${debtSessions
+                  .map((s) => {
+                    const notes = notesBySession.get(s.id) || [];
+                    const { myOwe, theyOwe, openCount: openN } = sumDebtTotals(notes);
+                    const playerNames = s.memberIds.map((id) => nameOf(id)).join(', ');
+                    return `
                     <li class="list-item list-item--stack" data-debt-session-id="${s.id}">
                       <div>
                         <div class="list-item__name">${escapeHtml(s.title || 'Phiên không tên')}</div>
@@ -136,9 +137,9 @@ export function renderHistory(root, ctx) {
                         <button type="button" class="btn btn-danger" data-action="del-debt">Xóa</button>
                       </div>
                     </li>`;
-          })
-          .join('')}</ul>`
-    }
+                  })
+                  .join('')}</ul>`
+        }
       </div>
 
       <details class="chart-card history-charts" id="history-charts-details" ${chartsOpen ? 'open' : ''}>
