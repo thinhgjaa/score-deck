@@ -80,6 +80,62 @@ export function resetDelegated(root) {
 }
 
 /**
+ * AbortSignal for the current render cycle of `root` (auto-aborted on next render).
+ * Useful for document-level listeners (e.g. Escape / outside-click) without leaks.
+ * @param {HTMLElement} root
+ * @returns {AbortSignal | undefined}
+ */
+export function getRenderSignal(root) {
+  return delegatedControllers.get(root)?.signal;
+}
+
+const RESET_UI_EVENT = 'score-deck:reset-ui';
+
+/** Notify all loaded views to reset ephemeral UI state (after import/wipe). */
+export function emitResetUi() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(RESET_UI_EVENT));
+  }
+}
+
+/** @param {() => void} handler */
+export function onResetUi(handler) {
+  if (typeof window !== 'undefined') {
+    window.addEventListener(RESET_UI_EVENT, handler);
+  }
+}
+
+/**
+ * Copy plain text to clipboard with fallback for older/non-HTTPS contexts.
+ * @param {string} text
+ * @returns {Promise<boolean>}
+ */
+export async function copyText(text) {
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    /* fall through to legacy textarea copy */
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * @param {HTMLElement} root
  * @param {string} event
  * @param {string} selector

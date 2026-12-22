@@ -1,12 +1,14 @@
 import {
   calcTotals,
   createDebtSession,
+  DEFAULT_CUSTOM_CHIPS,
   emptyStore,
   normalizeDebtNote,
   normalizeDebtSession,
 } from '../data/models.js';
 
 export const STORAGE_KEY = 'score-deck:v1';
+const LEGACY_CHIPS_KEY = 'score-deck:custom-chips';
 
 /** @type {ReturnType<typeof emptyStore> | null} */
 let cache = null;
@@ -91,6 +93,30 @@ function normalizeSession(s) {
   };
 }
 
+function normalizeCustomChips(raw) {
+  if (Array.isArray(raw)) {
+    const valid = [...new Set(raw.map(Number).filter((n) => Number.isFinite(n) && n > 0))].sort(
+      (a, b) => a - b
+    );
+    if (valid.length > 0) return valid;
+  }
+  try {
+    const legacy = localStorage.getItem(LEGACY_CHIPS_KEY);
+    if (legacy) {
+      const parsed = JSON.parse(legacy);
+      if (Array.isArray(parsed)) {
+        const valid = [
+          ...new Set(parsed.map(Number).filter((n) => Number.isFinite(n) && n > 0)),
+        ].sort((a, b) => a - b);
+        if (valid.length > 0) return valid;
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  return [...DEFAULT_CUSTOM_CHIPS];
+}
+
 /** @returns {ReturnType<typeof emptyStore>} */
 function hydrateFromParsed(parsed) {
   const members = parsed.members.map(normalizeMember).filter(Boolean);
@@ -125,6 +151,7 @@ function hydrateFromParsed(parsed) {
     scoreSessions,
     debtSessions,
     debtNotes,
+    customChips: normalizeCustomChips(parsed.customChips),
   };
 }
 
@@ -219,6 +246,11 @@ export function updateStore(mutator) {
 }
 
 export function clearStore() {
+  try {
+    localStorage.removeItem(LEGACY_CHIPS_KEY);
+  } catch {
+    /* ignore */
+  }
   const store = emptyStore();
   saveStore(store);
   return store;

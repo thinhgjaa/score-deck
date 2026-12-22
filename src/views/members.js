@@ -1,7 +1,7 @@
 import { createMember } from '../data/models.js';
 import { pageHeading } from '../lib/icons.js';
 import { loadStore, memberIsUsed, updateStore } from '../lib/storage.js';
-import { escapeHtml, focusFirst, on, showToast } from '../lib/ui.js';
+import { escapeHtml, focusFirst, on, onResetUi, showToast } from '../lib/ui.js';
 
 /** @type {string | null} */
 let editingMemberId = null;
@@ -10,6 +10,8 @@ let editingMemberId = null;
 export function resetMembersUiState() {
   editingMemberId = null;
 }
+
+onResetUi(resetMembersUiState);
 
 /**
  * @param {HTMLElement} root

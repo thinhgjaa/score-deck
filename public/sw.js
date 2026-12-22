@@ -1,4 +1,4 @@
-const CACHE_NAME = 'score-deck-cache-v1';
+const CACHE_NAME = 'score-deck-cache-__BUILD_ID__';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

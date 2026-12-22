@@ -1,15 +1,23 @@
 import { calcTotals, createScoreSession, nowIso, sortByUpdatedDesc } from '../data/models.js';
-import { drawSessionScoreChart } from '../lib/charts.js';
 import { pageHeading } from '../lib/icons.js';
 import { loadStore, memberNameMap, updateStore } from '../lib/storage.js';
 import {
+  copyText,
   escapeHtml,
   focusFirst,
   formatDateTime,
   on,
+  onResetUi,
   showToast,
   wireScoreEnterNav,
 } from '../lib/ui.js';
+
+/** @type {Promise<typeof import('../lib/charts.js')> | null} */
+let chartsModPromise = null;
+function loadCharts() {
+  if (!chartsModPromise) chartsModPromise = import('../lib/charts.js');
+  return chartsModPromise;
+}
 
 /** @type {number | null} */
 let editingRoundIdx = null;
@@ -70,6 +78,8 @@ export function resetScoresUiState() {
   sessionDraft.title = '';
   sessionDraft.memberIds = [];
 }
+
+onResetUi(resetScoresUiState);
 
 /**
  * Kept for history wipe/import — opens by navigating `#/scores/:id`.
@@ -387,6 +397,7 @@ function renderEditor(root, store, session, ctx) {
       <div class="panel-header panel-header--row">
         <button type="button" class="btn btn-ghost" id="back-sessions">← Danh sách</button>
         <div class="btn-row">
+          <button type="button" class="btn btn-ghost btn-sm" id="copy-score-summary">Copy tổng kết</button>
           ${renamingTitle ? '' : `<button type="button" class="btn btn-ghost btn-sm" id="rename-session">Đổi tên</button>`}
           <button type="button" class="btn btn-danger btn-sm" id="delete-session">Xóa phiên</button>
         </div>
@@ -481,11 +492,15 @@ function renderEditor(root, store, session, ctx) {
 
   const canvas = /** @type {HTMLCanvasElement | null} */ (root.querySelector('#session-score-chart'));
   if (canvas) {
-    const redrawChart = () => drawSessionScoreChart(canvas, session, store, chartMode);
-    redrawChart();
+    const details = canvas.closest('details');
+    const redrawChart = async () => {
+      const { drawSessionScoreChart } = await loadCharts();
+      if (canvas.isConnected) drawSessionScoreChart(canvas, session, store, chartMode);
+    };
+    if (details?.open) redrawChart();
     // Canvas can't be measured while <details> is closed — redraw when opened.
-    canvas.closest('details')?.addEventListener('toggle', (e) => {
-      if (/** @type {HTMLDetailsElement} */ (e.target).open) redrawChart();
+    details?.addEventListener('toggle', () => {
+      if (details.open) redrawChart();
     });
     // Switch total/per-round in place — no full re-render, keeps form state.
     on(root, 'click', '[data-chart-mode]', (_e, btn) => {
@@ -681,6 +696,16 @@ function renderEditor(root, store, session, ctx) {
     renamingTitle = false;
     resetStepDraft(session.memberIds);
     ctx.navigate('#/scores');
+  });
+
+  root.querySelector('#copy-score-summary')?.addEventListener('click', async () => {
+    const title = session.title || 'Phiên không tên';
+    const lines = [
+      `🃏 Điểm bài: ${title} (${session.rounds.length} vòng)`,
+      ...ranked.map((r, i) => `${i + 1}. ${nameOf(r.id)}: ${r.total > 0 ? `+${r.total}` : r.total}`),
+    ];
+    const ok = await copyText(lines.join('\n'));
+    showToast(ok ? 'Đã copy bảng điểm!' : 'Không copy được.', ok ? 'ok' : 'err');
   });
 
   root.querySelector('#rename-session')?.addEventListener('click', () => {

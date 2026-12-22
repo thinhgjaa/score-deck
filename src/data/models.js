@@ -19,7 +19,9 @@ export function sortByUpdatedDesc(items) {
   });
 }
 
-/** @returns {{ appMeta: { version: number }, members: any[], scoreSessions: any[], debtSessions: any[], debtNotes: any[] }} */
+export const DEFAULT_CUSTOM_CHIPS = [2000, 5000, 10000, 20000, 50000, 100000];
+
+/** @returns {{ appMeta: { version: number }, members: any[], scoreSessions: any[], debtSessions: any[], debtNotes: any[], customChips: number[] }} */
 export function emptyStore() {
   return {
     appMeta: { version: 3 },
@@ -27,6 +29,7 @@ export function emptyStore() {
     scoreSessions: [],
     debtSessions: [],
     debtNotes: [],
+    customChips: [...DEFAULT_CUSTOM_CHIPS],
   };
 }
 

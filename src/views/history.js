@@ -10,20 +10,19 @@ import {
   updateStore,
 } from '../lib/storage.js';
 import { formatVnd } from '../lib/money.js';
-import { escapeHtml, formatDateTime, on, showToast } from '../lib/ui.js';
-import { resetScoresUiState, setEditingScoreSession } from './scores.js';
-import {
-  drawCumulativeScoreChart,
-  drawDebtTrendChart,
-  drawMemberSummaryBarChart,
-} from '../lib/charts.js';
-import { resetDebtsUiState, setEditingDebt } from './debts.js';
-import { resetMembersUiState } from './members.js';
+import { emitResetUi, escapeHtml, formatDateTime, on, onResetUi, showToast } from '../lib/ui.js';
 
 /** @type {'scores' | 'debts'} */
 let tab = 'scores';
 let filterMemberId = 'all';
 let chartsOpen = false;
+
+/** @type {Promise<typeof import('../lib/charts.js')> | null} */
+let chartsModPromise = null;
+function loadCharts() {
+  if (!chartsModPromise) chartsModPromise = import('../lib/charts.js');
+  return chartsModPromise;
+}
 
 /** Reset ephemeral UI after wipe / import */
 export function resetHistoryUiState() {
@@ -32,12 +31,7 @@ export function resetHistoryUiState() {
   chartsOpen = false;
 }
 
-function resetAllUiState() {
-  resetScoresUiState();
-  resetDebtsUiState();
-  resetMembersUiState();
-  resetHistoryUiState();
-}
+onResetUi(resetHistoryUiState);
 
 /**
  * @param {HTMLElement} root
@@ -201,7 +195,6 @@ export function renderHistory(root, ctx) {
       return;
     }
     if (action === 'open-debt' && debtSessionId) {
-      setEditingDebt(null);
       ctx.navigate(`#/debts/${debtSessionId}`);
       return;
     }
@@ -217,17 +210,19 @@ export function renderHistory(root, ctx) {
     }
   });
 
-  const drawAllCharts = () => {
+  const drawAllCharts = async () => {
+    const { drawMemberSummaryBarChart, drawCumulativeScoreChart, drawDebtTrendChart } =
+      await loadCharts();
     const summaryCanvas = /** @type {HTMLCanvasElement | null} */ (
       root.querySelector('#member-summary-chart')
     );
-    if (summaryCanvas) drawMemberSummaryBarChart(summaryCanvas, store, filterMemberId);
+    if (summaryCanvas?.isConnected) drawMemberSummaryBarChart(summaryCanvas, store, filterMemberId);
 
     const scoreCanvas = /** @type {HTMLCanvasElement | null} */ (root.querySelector('#score-trend'));
-    if (scoreCanvas) drawCumulativeScoreChart(scoreCanvas, store, filterMemberId);
+    if (scoreCanvas?.isConnected) drawCumulativeScoreChart(scoreCanvas, store, filterMemberId);
 
     const debtCanvas = /** @type {HTMLCanvasElement | null} */ (root.querySelector('#debt-trend'));
-    if (debtCanvas) drawDebtTrendChart(debtCanvas, store, filterMemberId);
+    if (debtCanvas?.isConnected) drawDebtTrendChart(debtCanvas, store, filterMemberId);
   };
 
   const chartsDetails = /** @type {HTMLDetailsElement | null} */ (
@@ -264,9 +259,7 @@ export function renderHistory(root, ctx) {
       input.value = '';
       return;
     }
-    resetAllUiState();
-    setEditingScoreSession(null);
-    setEditingDebt(null);
+    emitResetUi();
     if (result.warnings.length) {
       showToast(`Đã import — bỏ qua ${result.warnings.join(', ')}.`, 'err');
     } else {
@@ -280,9 +273,7 @@ export function renderHistory(root, ctx) {
     if (!confirm('XOÁ TOÀN BỘ thành viên, phiên điểm và ghi nợ trên máy này?')) return;
     if (!confirm('Xác nhận lần nữa — không hoàn tác được trừ khi bạn đã export.')) return;
     clearStore();
-    resetAllUiState();
-    setEditingScoreSession(null);
-    setEditingDebt(null);
+    emitResetUi();
     showToast('Đã xoá toàn bộ data.');
     ctx.navigate('#/members');
   });
