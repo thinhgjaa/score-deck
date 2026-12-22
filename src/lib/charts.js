@@ -8,10 +8,21 @@ const FONT = '"Be Vietnam Pro", sans-serif';
 
 /**
  * Live charts to redraw after window resize / device rotation.
- * Keyed by canvas; stale (detached) canvases are pruned on each resize.
+ * Keyed by canvas; stale (detached) canvases are pruned on registration and resize.
  * @type {Map<HTMLCanvasElement, () => void>}
  */
 const activeCharts = new Map();
+
+/**
+ * @param {HTMLCanvasElement} canvas
+ * @param {() => void} redraw
+ */
+function registerChart(canvas, redraw) {
+  for (const existing of activeCharts.keys()) {
+    if (!existing.isConnected) activeCharts.delete(existing);
+  }
+  activeCharts.set(canvas, redraw);
+}
 
 /** @type {ReturnType<typeof setTimeout> | undefined} */
 let resizeTimer;
@@ -160,11 +171,35 @@ function renderLineChart(canvas, opts) {
   const { ctx, w, h } = sized;
   const { series, xs, formatX, showPoints = false, legend } = opts;
 
+  // Pre-layout wrapped legend rows so padding adapts on narrow mobile screens
+  ctx.font = `11px ${FONT}`;
+  const legendLeft = padLeftBase();
+  const maxLegendW = w - 20 - legendLeft;
+  /** @type {{ name: string, color: string, x: number, row: number }[]} */
+  const legendItems = [];
+  let lx = 0;
+  let legendRows = 1;
+  for (const s of series) {
+    const itemW = ctx.measureText(s.name).width + 26;
+    if (lx > 0 && lx + itemW > maxLegendW) {
+      lx = 0;
+      legendRows += 1;
+    }
+    legendItems.push({ name: s.name, color: s.color, x: legendLeft + lx, row: legendRows - 1 });
+    lx += itemW + 6;
+  }
+
+  function padLeftBase() {
+    return 50;
+  }
+
+  const legendLineH = 16;
+  const legendBlockH = legendRows * legendLineH;
   const pad = {
-    top: legend === 'top' ? 26 : 20,
+    top: legend === 'top' ? 12 + legendBlockH : 20,
     right: 20,
-    bottom: (formatX ? 36 : 16) + (legend === 'bottom' ? 14 : 0),
-    left: 50,
+    bottom: (formatX ? 28 : 12) + (legend === 'bottom' ? legendBlockH + 6 : 6),
+    left: legendLeft,
   };
   const cw = w - pad.left - pad.right;
   const ch = h - pad.top - pad.bottom;
@@ -256,17 +291,16 @@ function renderLineChart(canvas, opts) {
     }
   }
 
-  // Legend
+  // Wrapped Legend
   ctx.font = `11px ${FONT}`;
   ctx.textAlign = 'left';
-  let legendX = pad.left;
-  const legendY = legend === 'top' ? 14 : h - 4;
-  for (const s of series) {
-    ctx.fillStyle = s.color;
-    ctx.fillRect(legendX, legendY - 8, 9, 9);
+  const legendStartY = legend === 'top' ? 14 : h - legendBlockH + 10;
+  for (const item of legendItems) {
+    const ly = legendStartY + item.row * legendLineH;
+    ctx.fillStyle = item.color;
+    ctx.fillRect(item.x, ly - 8, 9, 9);
     ctx.fillStyle = '#eef5ea';
-    ctx.fillText(s.name, legendX + 13, legendY);
-    legendX += ctx.measureText(s.name).width + 32;
+    ctx.fillText(item.name, item.x + 13, ly);
   }
 }
 
@@ -293,7 +327,7 @@ function buildSeries(members, valuesOf) {
  * @param {'total' | 'round'} [mode]
  */
 export function drawSessionScoreChart(canvas, session, store, mode = 'total') {
-  activeCharts.set(canvas, () => drawSessionScoreChart(canvas, session, store, mode));
+  registerChart(canvas, () => drawSessionScoreChart(canvas, session, store, mode));
   const rounds = session.rounds || [];
   if (rounds.length === 0) {
     drawEmpty(canvas, 'Chưa có vòng chơi');
@@ -330,7 +364,7 @@ function formatDayMonth(t) {
  * @param {string} [filterMemberId]
  */
 export function drawCumulativeScoreChart(canvas, store, filterMemberId = 'all') {
-  activeCharts.set(canvas, () => drawCumulativeScoreChart(canvas, store, filterMemberId));
+  registerChart(canvas, () => drawCumulativeScoreChart(canvas, store, filterMemberId));
   const sessions = [...(store.scoreSessions || [])].sort(
     (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
   );
@@ -376,7 +410,7 @@ export function drawCumulativeScoreChart(canvas, store, filterMemberId = 'all') 
  * @param {string} [filterMemberId]
  */
 export function drawDebtTrendChart(canvas, store, filterMemberId = 'all') {
-  activeCharts.set(canvas, () => drawDebtTrendChart(canvas, store, filterMemberId));
+  registerChart(canvas, () => drawDebtTrendChart(canvas, store, filterMemberId));
   const debtSessions = [...(store.debtSessions || [])].sort(
     (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
   );
@@ -427,7 +461,7 @@ export function drawDebtTrendChart(canvas, store, filterMemberId = 'all') {
  * @param {string} [filterMemberId]
  */
 export function drawMemberSummaryBarChart(canvas, store, filterMemberId = 'all') {
-  activeCharts.set(canvas, () => drawMemberSummaryBarChart(canvas, store, filterMemberId));
+  registerChart(canvas, () => drawMemberSummaryBarChart(canvas, store, filterMemberId));
   let members = store.members || [];
   if (filterMemberId && filterMemberId !== 'all') {
     members = members.filter((m) => m.id === filterMemberId);
@@ -441,21 +475,28 @@ export function drawMemberSummaryBarChart(canvas, store, filterMemberId = 'all')
   if (!sized) return;
   const { ctx, w, h } = sized;
 
-  const data = members.map((m) => {
-    let scoreSum = 0;
-    for (const s of store.scoreSessions || []) {
-      if (s.totals && s.totals[m.id] !== undefined) {
-        scoreSum += s.totals[m.id];
-      }
+  // Aggregate scores and open debts in single passes: O(S + D) instead of O(M * (S + D)).
+  /** @type {Map<string, number>} */
+  const scoreByMember = new Map();
+  for (const s of store.scoreSessions || []) {
+    if (!s.totals) continue;
+    for (const [mid, val] of Object.entries(s.totals)) {
+      scoreByMember.set(mid, (scoreByMember.get(mid) || 0) + val);
     }
-    let debtNet = 0;
-    for (const d of store.debtNotes || []) {
-      if (d.memberId === m.id && d.status === 'open') {
-        debtNet += d.direction === 'owed' ? d.amount : -d.amount;
-      }
-    }
-    return { name: m.name, scoreSum, debtNet };
-  });
+  }
+  /** @type {Map<string, number>} */
+  const debtByMember = new Map();
+  for (const d of store.debtNotes || []) {
+    if (d.status !== 'open') continue;
+    const delta = d.direction === 'owed' ? d.amount : -d.amount;
+    debtByMember.set(d.memberId, (debtByMember.get(d.memberId) || 0) + delta);
+  }
+
+  const data = members.map((m) => ({
+    name: m.name,
+    scoreSum: scoreByMember.get(m.id) || 0,
+    debtNet: debtByMember.get(m.id) || 0,
+  }));
 
   drawBackground(ctx, w, h);
 

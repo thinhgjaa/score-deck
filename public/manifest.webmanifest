@@ -1,0 +1,18 @@
+{
+  "name": "Score Deck — Điểm bài & sổ nợ",
+  "short_name": "Score Deck",
+  "description": "Lưu điểm bài và ghi nợ với thành viên — hoạt động cả khi ngoại tuyến.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#08110c",
+  "theme_color": "#0b1610",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

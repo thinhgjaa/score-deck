@@ -1,4 +1,4 @@
-import { sortByUpdatedDesc, summarizeDebts } from '../data/models.js';
+import { sortByUpdatedDesc, sumDebtTotals } from '../data/models.js';
 import { pageHeading } from '../lib/icons.js';
 import {
   clearStore,
@@ -23,11 +23,13 @@ import { resetMembersUiState } from './members.js';
 /** @type {'scores' | 'debts'} */
 let tab = 'scores';
 let filterMemberId = 'all';
+let chartsOpen = false;
 
 /** Reset ephemeral UI after wipe / import */
 export function resetHistoryUiState() {
   tab = 'scores';
   filterMemberId = 'all';
+  chartsOpen = false;
 }
 
 function resetAllUiState() {
@@ -77,11 +79,11 @@ export function renderHistory(root, ctx) {
           <select id="history-member-filter" class="history-filter-select">
             <option value="all" ${filterMemberId === 'all' ? 'selected' : ''}>Tất cả thành viên (${store.members.length})</option>
             ${store.members
-              .map(
-                (m) =>
-                  `<option value="${m.id}" ${filterMemberId === m.id ? 'selected' : ''}>${escapeHtml(m.name)}</option>`
-              )
-              .join('')}
+      .map(
+        (m) =>
+          `<option value="${m.id}" ${filterMemberId === m.id ? 'selected' : ''}>${escapeHtml(m.name)}</option>`
+      )
+      .join('')}
           </select>
         </label>
       </div>
@@ -92,17 +94,16 @@ export function renderHistory(root, ctx) {
       </div>
 
       <div class="tab-panel" id="history-panel" role="tabpanel" aria-labelledby="${tab === 'scores' ? 'tab-scores' : 'tab-debts'}">
-        ${
-          tab === 'scores'
-            ? sessions.length === 0
-              ? `<p class="empty">Chưa có phiên điểm${filterMemberId !== 'all' ? ' của thành viên này' : ''}. <a class="inline-link" href="#/scores">Tạo phiên mới</a></p>`
-              : `<ul class="list">${sessions
-                  .map((s) => {
-                    const playerNames = s.memberIds.map((id) => nameOf(id)).join(', ');
-                    const totals = s.memberIds
-                      .map((id) => `${nameOf(id)}: ${s.totals?.[id] ?? 0}`)
-                      .join(' · ');
-                    return `
+        ${tab === 'scores'
+      ? sessions.length === 0
+        ? `<p class="empty">Chưa có phiên điểm${filterMemberId !== 'all' ? ' của thành viên này' : ''}. <a class="inline-link" href="#/scores">Tạo phiên mới</a></p>`
+        : `<ul class="list">${sessions
+          .map((s) => {
+            const playerNames = s.memberIds.map((id) => nameOf(id)).join(', ');
+            const totals = s.memberIds
+              .map((id) => `${nameOf(id)}: ${s.totals?.[id] ?? 0}`)
+              .join(' · ');
+            return `
                     <li class="list-item list-item--stack" data-score-id="${s.id}">
                       <div>
                         <div class="list-item__name">${escapeHtml(s.title || 'Phiên không tên')}</div>
@@ -114,17 +115,16 @@ export function renderHistory(root, ctx) {
                         <button type="button" class="btn btn-danger" data-action="del-score">Xóa</button>
                       </div>
                     </li>`;
-                  })
-                  .join('')}</ul>`
-            : debtSessions.length === 0
-              ? `<p class="empty">Chưa có phiên nợ${filterMemberId !== 'all' ? ' của thành viên này' : ''}. <a class="inline-link" href="#/debts">Tạo phiên nợ</a></p>`
-              : `<ul class="list">${debtSessions
-                  .map((s) => {
-                    const notes = notesBySession.get(s.id) || [];
-                    const openN = notes.filter((d) => d.status === 'open').length;
-                    const { myOwe, theyOwe } = summarizeDebts(notes, store.members);
-                    const playerNames = s.memberIds.map((id) => nameOf(id)).join(', ');
-                    return `
+          })
+          .join('')}</ul>`
+      : debtSessions.length === 0
+        ? `<p class="empty">Chưa có phiên nợ${filterMemberId !== 'all' ? ' của thành viên này' : ''}. <a class="inline-link" href="#/debts">Tạo phiên nợ</a></p>`
+        : `<ul class="list">${debtSessions
+          .map((s) => {
+            const notes = notesBySession.get(s.id) || [];
+            const { myOwe, theyOwe, openCount: openN } = sumDebtTotals(notes);
+            const playerNames = s.memberIds.map((id) => nameOf(id)).join(', ');
+            return `
                     <li class="list-item list-item--stack" data-debt-session-id="${s.id}">
                       <div>
                         <div class="list-item__name">${escapeHtml(s.title || 'Phiên không tên')}</div>
@@ -136,19 +136,22 @@ export function renderHistory(root, ctx) {
                         <button type="button" class="btn btn-danger" data-action="del-debt">Xóa</button>
                       </div>
                     </li>`;
-                  })
-                  .join('')}</ul>`
-        }
+          })
+          .join('')}</ul>`
+    }
       </div>
 
-      <h3 class="subhead">Biểu đồ tổng kết thành viên</h3>
-      <canvas id="member-summary-chart" width="600" height="220" style="width:100%;max-width:600px;height:220px;display:block;margin:0.5rem auto 1.5rem;"></canvas>
+      <details class="chart-card history-charts" id="history-charts-details" ${chartsOpen ? 'open' : ''}>
+        <summary>Biểu đồ tổng kết &amp; xu hướng</summary>
+        <h3 class="subhead">Tổng kết thành viên</h3>
+        <canvas id="member-summary-chart" class="history-chart-canvas" width="600" height="220"></canvas>
 
-      <h3 class="subhead">Xu hướng điểm tích lũy</h3>
-      <canvas id="score-trend" width="600" height="220" style="width:100%;max-width:600px;height:220px;display:block;margin:0.5rem auto 1.5rem;"></canvas>
+        <h3 class="subhead">Xu hướng điểm tích lũy</h3>
+        <canvas id="score-trend" class="history-chart-canvas" width="600" height="220"></canvas>
 
-      <h3 class="subhead">Xu hướng nợ tích lũy</h3>
-      <canvas id="debt-trend" width="600" height="220" style="width:100%;max-width:600px;height:220px;display:block;margin:0.5rem auto 1.5rem;"></canvas>
+        <h3 class="subhead">Xu hướng nợ tích lũy</h3>
+        <canvas id="debt-trend" class="history-chart-canvas" width="600" height="220"></canvas>
+      </details>
 
       <div class="data-tools">
         <h3 class="subhead">Dữ liệu máy này</h3>
@@ -213,16 +216,27 @@ export function renderHistory(root, ctx) {
     }
   });
 
-  const summaryCanvas = /** @type {HTMLCanvasElement | null} */ (
-    root.querySelector('#member-summary-chart')
+  const drawAllCharts = () => {
+    const summaryCanvas = /** @type {HTMLCanvasElement | null} */ (
+      root.querySelector('#member-summary-chart')
+    );
+    if (summaryCanvas) drawMemberSummaryBarChart(summaryCanvas, store, filterMemberId);
+
+    const scoreCanvas = /** @type {HTMLCanvasElement | null} */ (root.querySelector('#score-trend'));
+    if (scoreCanvas) drawCumulativeScoreChart(scoreCanvas, store, filterMemberId);
+
+    const debtCanvas = /** @type {HTMLCanvasElement | null} */ (root.querySelector('#debt-trend'));
+    if (debtCanvas) drawDebtTrendChart(debtCanvas, store, filterMemberId);
+  };
+
+  const chartsDetails = /** @type {HTMLDetailsElement | null} */ (
+    root.querySelector('#history-charts-details')
   );
-  if (summaryCanvas) drawMemberSummaryBarChart(summaryCanvas, store, filterMemberId);
-
-  const scoreCanvas = /** @type {HTMLCanvasElement | null} */ (root.querySelector('#score-trend'));
-  if (scoreCanvas) drawCumulativeScoreChart(scoreCanvas, store, filterMemberId);
-
-  const debtCanvas = /** @type {HTMLCanvasElement | null} */ (root.querySelector('#debt-trend'));
-  if (debtCanvas) drawDebtTrendChart(debtCanvas, store, filterMemberId);
+  if (chartsOpen) drawAllCharts();
+  chartsDetails?.addEventListener('toggle', () => {
+    chartsOpen = chartsDetails.open;
+    if (chartsOpen) drawAllCharts();
+  });
 
   root.querySelector('#export-btn')?.addEventListener('click', () => {
     downloadBackup();

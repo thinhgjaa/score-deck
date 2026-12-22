@@ -144,16 +144,21 @@ function writeDisk(store) {
   }
 }
 
-/** @returns {ReturnType<typeof emptyStore>} */
+/** @returns {{ store: ReturnType<typeof emptyStore>, needsWrite: boolean }} */
 function readDisk() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return emptyStore();
+    if (!raw) return { store: emptyStore(), needsWrite: false };
     const parsed = JSON.parse(raw);
-    if (!isValidStore(parsed)) return emptyStore();
-    return hydrateFromParsed(parsed);
+    if (!isValidStore(parsed)) return { store: emptyStore(), needsWrite: false };
+    const hydrated = hydrateFromParsed(parsed);
+    const versionBumped = !parsed.appMeta || parsed.appMeta.version !== hydrated.appMeta.version;
+    const repairedSessions =
+      !Array.isArray(parsed.debtSessions) ||
+      hydrated.debtSessions.length !== parsed.debtSessions.length;
+    return { store: hydrated, needsWrite: versionBumped || repairedSessions };
   } catch {
-    return emptyStore();
+    return { store: emptyStore(), needsWrite: false };
   }
 }
 
@@ -176,8 +181,9 @@ export function subscribeStore(fn) {
 /** @returns {ReturnType<typeof emptyStore>} */
 export function loadStore() {
   if (!cache) {
-    cache = readDisk();
-    writeDisk(cache);
+    const { store, needsWrite } = readDisk();
+    cache = store;
+    if (needsWrite) writeDisk(cache);
   }
   return cache;
 }

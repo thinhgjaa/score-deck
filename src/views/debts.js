@@ -4,7 +4,7 @@ import {
   debtTitle,
   nowIso,
   sortByUpdatedDesc,
-  summarizeDebts,
+  sumDebtTotals,
 } from '../data/models.js';
 import { pageHeading } from '../lib/icons.js';
 import { loadStore, memberNameMap, updateStore } from '../lib/storage.js';
@@ -12,22 +12,12 @@ import { formatLiveNumber, formatVnd, parseAmount, parseAmountDetails } from '..
 import {
   directionBadge,
   escapeHtml,
+  focusFirst,
   formatDateTime,
   on,
   showToast,
   statusBadge,
 } from '../lib/ui.js';
-
-/** Các mức cược ván bài phổ biến */
-export const STAKE_PRESETS = [
-  { id: '1-2k', label: '1k - 2k', base: 1000, chips: [1000, 2000, 4000, 6000, 8000, 10000, 20000] },
-  { id: '2-4k', label: '2k - 4k', base: 2000, chips: [2000, 4000, 8000, 12000, 16000, 20000, 40000] },
-  { id: '5-10k', label: '5k - 10k', base: 5000, chips: [5000, 10000, 20000, 30000, 50000, 100000, 200000] },
-  { id: '10-20k', label: '10k - 20k', base: 10000, chips: [10000, 20000, 40000, 60000, 100000, 200000, 400000] },
-  { id: '20-40k', label: '20k - 40k', base: 20000, chips: [20000, 40000, 80000, 120000, 200000, 400000, 800000] },
-  { id: '50-100k', label: '50k - 100k', base: 50000, chips: [50000, 100000, 200000, 300000, 500000, 1000000, 2000000] },
-  { id: 'default', label: 'Tự do', base: 0, chips: [2000, 5000, 10000, 20000, 50000, 100000] },
-];
 
 /** Format hiển thị chip gọn: 1k, 4k, 500k, 1M... */
 export function formatChipLabel(amount) {
@@ -83,8 +73,14 @@ let filter = 'open';
 /** Toggle hiện/ẩn form tùy chỉnh chip */
 let isEditingCustomChips = false;
 
-/** @type {{ title: string, memberIds: string[], stakePreset: string }} */
-const sessionDraft = { title: '', memberIds: [], stakePreset: '2-4k' };
+/** Inline rename in debt session editor */
+let renamingDebtTitle = false;
+
+/** @type {string | null} */
+let activeDebtSessionId = null;
+
+/** @type {{ title: string, memberIds: string[] }} */
+const sessionDraft = { title: '', memberIds: [] };
 
 /** Quick log draft — giữ người/hướng giữa các lần ghi liên tục */
 /** @type {{ direction: 'owe'|'owed', member: string, amount: string, note: string }} */
@@ -98,6 +94,8 @@ export function resetDebtsUiState() {
   editingId = null;
   filter = 'open';
   isEditingCustomChips = false;
+  renamingDebtTitle = false;
+  activeDebtSessionId = null;
   draft.direction = 'owe';
   draft.member = '';
   draft.amount = '';
@@ -105,7 +103,6 @@ export function resetDebtsUiState() {
   pendingAmountFocus = false;
   sessionDraft.title = '';
   sessionDraft.memberIds = [];
-  sessionDraft.stakePreset = '2-4k';
 }
 
 /**
@@ -132,19 +129,6 @@ export function setEditingDebt(id, ctx = null) {
 }
 
 /**
- * @param {ReturnType<typeof loadStore>['debtNotes']} debts
- * @param {string} memberId
- */
-function openNetWith(memberId, debts) {
-  let bal = 0;
-  for (const d of debts) {
-    if (d.status !== 'open' || d.memberId !== memberId) continue;
-    bal += d.direction === 'owed' ? d.amount : -d.amount;
-  }
-  return bal;
-}
-
-/**
  * @param {HTMLElement} root
  * @param {{ onChange: () => void, navigate: (hash: string) => void }} ctx
  * @param {string | null} [sessionId]
@@ -165,6 +149,11 @@ export function renderDebts(root, ctx, sessionId = null) {
     }
     ctx.navigate('#/debts');
     return;
+  }
+
+  if (activeDebtSessionId !== editingSessionId) {
+    renamingDebtTitle = false;
+    activeDebtSessionId = editingSessionId;
   }
 
   const session = editingSessionId ? sessions.find((s) => s.id === editingSessionId) : null;
@@ -195,10 +184,9 @@ function renderList(root, store, ctx) {
       <p class="muted">Tạo phiên chơi linh động số tiền, chọn người rồi ghi nợ nhanh.</p>
       <div class="layout-split">
         <div class="layout-split__aside">
-          ${
-            store.members.length < 1
-              ? `<p class="callout">Cần ít nhất 1 thành viên. <a class="inline-link" href="#/members">Thêm thành viên</a></p>`
-              : `
+          ${store.members.length < 1
+      ? `<p class="callout">Cần ít nhất 1 thành viên. <a class="inline-link" href="#/members">Thêm thành viên</a></p>`
+      : `
           <form id="new-debt-session" class="stack-form">
             <label>
               Tiêu đề (tuỳ chọn)
@@ -208,37 +196,35 @@ function renderList(root, store, ctx) {
               <legend>Chọn người trong phiên (≥ 1)</legend>
               <div class="check-grid">
                 ${store.members
-                  .map((m) => {
-                    const checked = sessionDraft.memberIds.includes(m.id) ? 'checked' : '';
-                    return `
+        .map((m) => {
+          const checked = sessionDraft.memberIds.includes(m.id) ? 'checked' : '';
+          return `
                   <label class="check">
                     <input type="checkbox" name="member" value="${m.id}" ${checked} />
                     <span>${escapeHtml(m.name)}</span>
                   </label>`;
-                  })
-                  .join('')}
+        })
+        .join('')}
               </div>
             </fieldset>
             <p id="debt-session-error" class="form-error" hidden></p>
             <button type="submit" class="btn btn-primary btn-block">Tạo phiên nợ</button>
           </form>`
-          }
+    }
         </div>
         <div class="layout-split__main">
           <h3 class="subhead">Phiên gần đây</h3>
           <ul class="list">
-            ${
-              recent.length === 0
-                ? `<li class="empty">Chưa có phiên nợ. Tạo phiên bên trái để bắt đầu ghi.</li>`
-                : recent
-                    .map((s) => {
-                      const notes = notesBySession.get(s.id) || [];
-                      const openN = notes.filter((d) => d.status === 'open').length;
-                      const { myOwe, theyOwe } = summarizeDebts(notes, store.members);
-                      const playerNames = s.memberIds.map((id) => names.get(id) || '?').join(', ');
-                      const totalNet = theyOwe - myOwe;
-                      const totalNetTxt = totalNet === 0 ? 'hòa (0 ₫)' : totalNet > 0 ? `+${formatVnd(totalNet)}` : formatVnd(totalNet);
-                      return `
+            ${recent.length === 0
+      ? `<li class="empty">Chưa có phiên nợ. Tạo phiên bên trái để bắt đầu ghi.</li>`
+      : recent
+        .map((s) => {
+          const notes = notesBySession.get(s.id) || [];
+          const { myOwe, theyOwe, openCount: openN } = sumDebtTotals(notes);
+          const playerNames = s.memberIds.map((id) => names.get(id) || '?').join(', ');
+          const totalNet = theyOwe - myOwe;
+          const totalNetTxt = totalNet === 0 ? 'hòa (0 ₫)' : totalNet > 0 ? `+${formatVnd(totalNet)}` : formatVnd(totalNet);
+          return `
                   <li class="list-item list-item--stack">
                     <div>
                       <div class="list-item__name">${escapeHtml(s.title || 'Phiên không tên')}</div>
@@ -247,9 +233,9 @@ function renderList(root, store, ctx) {
                     </div>
                     <button type="button" class="btn btn-ghost" data-open="${s.id}">Mở</button>
                   </li>`;
-                    })
-                    .join('')
-            }
+        })
+        .join('')
+    }
           </ul>
         </div>
       </div>
@@ -266,14 +252,14 @@ function renderList(root, store, ctx) {
   form?.addEventListener('change', (e) => {
     const t = /** @type {HTMLElement} */ (e.target);
     if (t instanceof HTMLInputElement && t.type === 'checkbox') {
-      const fd = new FormData(/** @type {HTMLFormElement} */ (form));
+      const fd = new FormData(/** @type {HTMLFormElement} */(form));
       sessionDraft.memberIds = fd.getAll('member').map(String);
     }
   });
 
   form?.addEventListener('submit', (e) => {
     e.preventDefault();
-    const fd = new FormData(/** @type {HTMLFormElement} */ (form));
+    const fd = new FormData(/** @type {HTMLFormElement} */(form));
     sessionDraft.title = String(fd.get('title') || '');
     sessionDraft.memberIds = fd.getAll('member').map(String);
     const err = /** @type {HTMLElement | null} */ (root.querySelector('#debt-session-error'));
@@ -287,7 +273,6 @@ function renderList(root, store, ctx) {
     const session = createDebtSession({
       title: sessionDraft.title,
       memberIds: sessionDraft.memberIds,
-      stakePreset: sessionDraft.stakePreset,
     });
     const { ok } = updateStore((s) => {
       if (!s.debtSessions) s.debtSessions = [];
@@ -296,7 +281,6 @@ function renderList(root, store, ctx) {
     if (!ok) return;
     sessionDraft.title = '';
     sessionDraft.memberIds = [];
-    sessionDraft.stakePreset = '2-4k';
     showToast('Đã tạo phiên nợ.');
     ctx.navigate(`#/debts/${session.id}`);
   });
@@ -327,9 +311,8 @@ function renderEditor(root, store, session, ctx) {
 
   const allDebts = sortByUpdatedDesc(sessionNotes);
   const debts = filter === 'all' ? allDebts : allDebts.filter((d) => d.status === filter);
-  const openCount = allDebts.filter((d) => d.status === 'open').length;
-  const paidCount = allDebts.filter((d) => d.status === 'paid').length;
-  const { myOwe, theyOwe } = summarizeDebts(sessionNotes, store.members);
+  const { myOwe, theyOwe, openCount } = sumDebtTotals(sessionNotes);
+  const paidCount = allDebts.length - openCount;
 
   const members = store.members
     .filter((m) => session.memberIds.includes(m.id))
@@ -360,15 +343,28 @@ function renderEditor(root, store, session, ctx) {
   const netCls = netBalance > 0 ? 'net-pos' : netBalance < 0 ? 'net-neg' : 'net-zero';
   const netLabel = netBalance === 0 ? '0 ₫' : netBalance > 0 ? `+${formatVnd(netBalance)}` : formatVnd(netBalance);
 
+  const titleBlock = renamingDebtTitle
+    ? `
+      <form id="rename-debt-form" class="row-form session-rename">
+        <label class="grow">
+          <span class="sr-only">Tên phiên nợ</span>
+          <input name="title" type="text" maxlength="60" placeholder="Phiên không tên" value="${escapeHtml(session.title || '')}" />
+        </label>
+        <button type="submit" class="btn btn-primary btn-sm">Lưu</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="cancel-rename-debt">Huỷ</button>
+      </form>`
+    : pageHeading('session', escapeHtml(session.title || 'Phiên không tên'));
+
   root.innerHTML = `
     <section class="panel debt-panel">
       <div class="panel-header panel-header--row">
         <button type="button" class="btn btn-ghost" id="back-debt-sessions">← Danh sách</button>
         <div class="btn-row">
-          <button type="button" class="btn btn-ghost btn-sm" id="rename-debt-session">Đổi tên</button>
+          ${renamingDebtTitle ? '' : `<button type="button" class="btn btn-ghost btn-sm" id="rename-debt-session">Đổi tên</button>`}
           <button type="button" class="btn btn-danger btn-sm" id="delete-debt-session">Xóa phiên</button>
         </div>
       </div>
+      ${titleBlock}
       <p class="muted small">${formatDateTime(session.createdAt)} · ${members.length} người · ${sessionNotes.length} giao dịch</p>
 
       <div class="summary-row">
@@ -386,79 +382,73 @@ function renderEditor(root, store, session, ctx) {
         </div>
       </div>
 
-      ${
-        members.length === 0
-          ? `<p class="callout">Phiên không còn thành viên hợp lệ.</p>`
-          : `
+      ${members.length === 0
+      ? `<p class="callout">Phiên không còn thành viên hợp lệ.</p>`
+      : `
       <div class="section-head-row">
         <h3 class="subhead">Người trong phiên</h3>
         <div class="add-member-wrap" id="add-member-section">
           <button type="button" class="btn btn-ghost btn-sm" id="add-member-toggle">+ Thêm người</button>
           <div id="add-member-dropdown" class="add-member-dropdown" hidden>
             <p class="muted small add-member-hint">Chọn người để thêm vào phiên:</p>
-            ${
-              store.members.filter((m) => !session.memberIds.includes(m.id)).length === 0
-                ? `<p class="muted small">Tất cả thành viên đã ở trong phiên.</p>`
-                : `<div class="add-member-list">
+            ${store.members.filter((m) => !session.memberIds.includes(m.id)).length === 0
+        ? `<p class="muted small">Tất cả thành viên đã ở trong phiên.</p>`
+        : `<div class="add-member-list">
                     ${store.members
-                      .filter((m) => !session.memberIds.includes(m.id))
-                      .map(
-                        (m) =>
-                          `<button type="button" class="add-member-item" data-add-member="${m.id}">${escapeHtml(m.name)}</button>`
-                      )
-                      .join('')}
+          .filter((m) => !session.memberIds.includes(m.id))
+          .map(
+            (m) =>
+              `<button type="button" class="add-member-item" data-add-member="${m.id}">${escapeHtml(m.name)}</button>`
+          )
+          .join('')}
                   </div>`
-            }
+      }
           </div>
         </div>
       </div>
 
       <div class="person-grid" role="group" aria-label="Chọn người">
         ${members
-          .map((m) => {
-            const net = netOf(m.id);
-            const active = selectedId === m.id ? 'is-active' : '';
-            const netCls = net > 0 ? 'net-pos' : net < 0 ? 'net-neg' : 'net-zero';
-            const netLabel =
-              net === 0 ? 'Hòa' : net > 0 ? `+${formatVnd(net)}` : formatVnd(net);
-            return `
+        .map((m) => {
+          const net = netOf(m.id);
+          const active = selectedId === m.id ? 'is-active' : '';
+          const netCls = net > 0 ? 'net-pos' : net < 0 ? 'net-neg' : 'net-zero';
+          const netLabel =
+            net === 0 ? 'Hòa' : net > 0 ? `+${formatVnd(net)}` : formatVnd(net);
+          return `
             <button type="button" class="person-chip ${active}" data-pick-person="${m.id}" aria-pressed="${selectedId === m.id}">
               <span class="person-chip__name">${escapeHtml(m.name)}</span>
               <span class="person-chip__net ${netCls}">${netLabel}</span>
             </button>`;
-          })
-          .join('')}
+        })
+        .join('')}
       </div>
 
       <form id="debt-quick" class="debt-composer ${selectedId ? 'is-ready' : ''}">
         <div class="debt-composer__head">
           <div>
             <div class="debt-composer__title">
-              ${
-                editing
-                  ? 'Sửa giao dịch'
-                  : selectedId
-                    ? `Ghi với ${escapeHtml(selectedName)}`
-                    : 'Chọn người để ghi'
-              }
+              ${editing
+        ? 'Sửa giao dịch'
+        : selectedId
+          ? `Ghi với ${escapeHtml(selectedName)}`
+          : 'Chọn người để ghi'
+      }
             </div>
-            ${
-              selectedId && !editing
-                ? `<div class="muted small">Số dư phiên: ${
-                    selectedNet === 0
-                      ? 'hòa'
-                      : selectedNet > 0
-                        ? `${escapeHtml(selectedName)} đang nợ tôi ${formatVnd(selectedNet)}`
-                        : `tôi nợ ${escapeHtml(selectedName)} ${formatVnd(Math.abs(selectedNet))}`
-                  }</div>`
-                : ''
-            }
+            ${selectedId && !editing
+        ? `<div class="muted small">Số dư phiên: ${selectedNet === 0
+          ? 'hòa'
+          : selectedNet > 0
+            ? `${escapeHtml(selectedName)} đang nợ tôi ${formatVnd(selectedNet)}`
+            : `tôi nợ ${escapeHtml(selectedName)} ${formatVnd(Math.abs(selectedNet))}`
+        }</div>`
+        : ''
+      }
           </div>
-          ${
-            selectedId && selectedNet !== 0 && !editing
-              ? `<button type="button" class="btn btn-ghost btn-sm" id="settle-btn">Tất toán</button>`
-              : ''
-          }
+          ${selectedId && selectedNet !== 0 && !editing
+        ? `<button type="button" class="btn btn-ghost btn-sm" id="settle-btn">Tất toán</button>`
+        : ''
+      }
         </div>
 
         <input type="hidden" name="direction" value="${dir}" />
@@ -472,14 +462,14 @@ function renderEditor(root, store, session, ctx) {
           </div>
           <div class="amount-chips" aria-label="Họ nợ tôi">
             ${currentChips
-              .map(
-                (n) => `
+        .map(
+          (n) => `
               <div class="chip-item">
                 <button type="button" class="chip chip-pos" data-direct-chip="${n}" data-dir="owed" ${selectedId ? '' : 'disabled'}>+${formatChipLabel(n)}</button>
                 ${isEditingCustomChips ? `<button type="button" class="chip-del-badge" data-del-custom-chip="${n}">×</button>` : ''}
               </div>`
-              )
-              .join('')}
+        )
+        .join('')}
           </div>
         </div>
 
@@ -489,28 +479,27 @@ function renderEditor(root, store, session, ctx) {
           </div>
           <div class="amount-chips" aria-label="Tôi nợ họ">
             ${currentChips
-              .map(
-                (n) => `
+        .map(
+          (n) => `
               <div class="chip-item">
                 <button type="button" class="chip chip-neg" data-direct-chip="${n}" data-dir="owe" ${selectedId ? '' : 'disabled'}>-${formatChipLabel(n)}</button>
                 ${isEditingCustomChips ? `<button type="button" class="chip-del-badge" data-del-custom-chip="${n}">×</button>` : ''}
               </div>`
-              )
-              .join('')}
+        )
+        .join('')}
             <button type="button" class="chip chip-clear" data-chip="0" ${selectedId ? '' : 'disabled'}>Xóa số</button>
           </div>
         </div>
 
-        ${
-          isEditingCustomChips
-            ? `
+        ${isEditingCustomChips
+        ? `
         <div class="add-chip-inline">
           <input id="new-chip-val" type="text" placeholder="Thêm chip (vd: 3k, 15k...)" />
           <button type="button" class="btn btn-primary btn-xs" id="btn-add-chip">+ Thêm</button>
           <button type="button" class="btn btn-ghost btn-xs" id="reset-custom-chips">Khôi phục</button>
         </div>`
-            : ''
-        }
+        : ''
+      }
 
         <label class="amount-field">
           <span>Số tiền (VND) <em class="muted small">(Gõ 2 -> 2.000, 20 -> 20.000)</em></span>
@@ -537,7 +526,7 @@ function renderEditor(root, store, session, ctx) {
           ${editing ? `<button type="button" class="btn btn-ghost" id="cancel-edit">Huỷ</button>` : ''}
         </div>
       </form>`
-      }
+    }
 
       <div class="tabs" role="tablist" aria-label="Lọc giao dịch">
         <button type="button" class="tab ${filter === 'open' ? 'is-active' : ''}" role="tab" aria-selected="${filter === 'open'}" data-filter="open">Còn nợ (${openCount})</button>
@@ -546,15 +535,14 @@ function renderEditor(root, store, session, ctx) {
       </div>
 
       <ul class="list" id="debt-list">
-        ${
-          debts.length === 0
-            ? `<li class="empty">Chưa có giao dịch${filter === 'open' ? ' còn nợ' : ''} trong phiên.</li>`
-            : debts
-                .map((d) => {
-                  const isOwed = d.direction === 'owed';
-                  const sign = isOwed ? '+' : '-';
-                  const colorCls = isOwed ? 'score-pos' : 'score-neg';
-                  return `
+        ${debts.length === 0
+      ? `<li class="empty">Chưa có giao dịch${filter === 'open' ? ' còn nợ' : ''} trong phiên.</li>`
+      : debts
+        .map((d) => {
+          const isOwed = d.direction === 'owed';
+          const sign = isOwed ? '+' : '-';
+          const colorCls = isOwed ? 'score-pos' : 'score-neg';
+          return `
               <li class="list-item list-item--stack" data-id="${d.id}">
                 <div class="list-item__main">
                   <div class="list-item__name">${escapeHtml(debtTitle(d, nameOf))}</div>
@@ -574,9 +562,9 @@ function renderEditor(root, store, session, ctx) {
                   <button type="button" class="btn btn-danger" data-action="delete">Xóa</button>
                 </div>
               </li>`;
-                })
-                .join('')
-        }
+        })
+        .join('')
+    }
       </ul>
     </section>
   `;
@@ -735,21 +723,35 @@ function renderEditor(root, store, session, ctx) {
 
   root.querySelector('#back-debt-sessions')?.addEventListener('click', () => {
     editingId = null;
+    renamingDebtTitle = false;
     ctx.navigate('#/debts');
   });
 
-  root.querySelector('#rename-debt-session')?.addEventListener('click', () => {
-    const next = prompt('Tên phiên nợ', session.title || '');
-    if (next === null) return;
-    const title = next.trim();
-    const { ok } = updateStore((s) => {
-      const target = (s.debtSessions || []).find((x) => x.id === session.id);
-      if (!target) return;
-      target.title = title;
-      target.updatedAt = nowIso();
+  if (renamingDebtTitle) {
+    queueMicrotask(() => focusFirst(root, '#rename-debt-form input[name="title"]'));
+    root.querySelector('#rename-debt-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const fd = new FormData(/** @type {HTMLFormElement} */(e.target));
+      const title = String(fd.get('title') || '').trim();
+      const { ok } = updateStore((s) => {
+        const target = (s.debtSessions || []).find((x) => x.id === session.id);
+        if (!target) return;
+        target.title = title;
+        target.updatedAt = nowIso();
+      });
+      if (!ok) return;
+      renamingDebtTitle = false;
+      showToast(title ? 'Đã đổi tên phiên.' : 'Đã bỏ tên phiên.');
+      ctx.onChange();
     });
-    if (!ok) return;
-    showToast(title ? 'Đã đổi tên phiên.' : 'Đã bỏ tên phiên.');
+    root.querySelector('#cancel-rename-debt')?.addEventListener('click', () => {
+      renamingDebtTitle = false;
+      ctx.onChange();
+    });
+  }
+
+  root.querySelector('#rename-debt-session')?.addEventListener('click', () => {
+    renamingDebtTitle = true;
     ctx.onChange();
   });
 
@@ -762,6 +764,7 @@ function renderEditor(root, store, session, ctx) {
     });
     if (!ok) return;
     editingId = null;
+    renamingDebtTitle = false;
     showToast('Đã xóa phiên nợ.');
     ctx.navigate('#/debts');
   });
@@ -772,24 +775,6 @@ function renderEditor(root, store, session, ctx) {
     editingId = null;
     draft.member = id;
     pendingAmountFocus = true;
-    ctx.onChange();
-  });
-
-  on(root, 'click', '[data-set-stake]', (_e, btn) => {
-    const stakeId = btn.getAttribute('data-set-stake');
-    if (!stakeId) return;
-    const p = STAKE_PRESETS.find((x) => x.id === stakeId);
-    if (!p) return;
-    syncDraftFromForm();
-    const { ok } = updateStore((s) => {
-      const sess = (s.debtSessions || []).find((x) => x.id === session.id);
-      if (sess) {
-        sess.stakePreset = stakeId;
-        sess.updatedAt = nowIso();
-      }
-    });
-    if (!ok) return;
-    showToast(`Mức cược: ${p.label}`);
     ctx.onChange();
   });
 
@@ -915,24 +900,6 @@ function renderEditor(root, store, session, ctx) {
     syncActiveChipHighlight();
   });
 
-  on(root, 'click', '[data-mult]', (_e, btn) => {
-    if (!selectedId || !amountInput) return;
-    const m = Number(btn.getAttribute('data-mult'));
-    if (!m || m <= 0) return;
-    const current = parseAmount(amountInput.value);
-    let next = 0;
-    if (current && current > 0) {
-      next = current * m;
-    } else {
-      next = 2000 * m;
-    }
-    amountInput.value = formatChipInputVal(next);
-    if (!editingId) draft.amount = amountInput.value;
-    updateSuffixVisibility();
-    syncActiveChipHighlight();
-    amountInput.focus();
-  });
-
   on(root, 'click', '[data-filter]', (_e, btn) => {
     syncDraftFromForm();
     filter = /** @type {'open'|'paid'|'all'} */ (btn.getAttribute('data-filter'));
@@ -947,7 +914,7 @@ function renderEditor(root, store, session, ctx) {
   root.querySelector('#settle-btn')?.addEventListener('click', () => {
     if (!selectedId) return;
     const name = nameOf(selectedId);
-    const net = openNetWith(selectedId, loadStore().debtNotes.filter((d) => d.sessionId === session.id));
+    const net = netOf(selectedId);
     if (net === 0) return;
     const msg =
       net > 0

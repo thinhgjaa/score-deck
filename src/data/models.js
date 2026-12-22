@@ -165,6 +165,23 @@ export function debtTitle(d, nameOf) {
 }
 
 /**
+ * Lightweight totals-only summary (no per-member map or sort).
+ * @param {{ status: string, direction: string, amount: number }[]} debts
+ */
+export function sumDebtTotals(debts) {
+  let myOwe = 0;
+  let theyOwe = 0;
+  let openCount = 0;
+  for (const d of debts) {
+    if (d.status !== 'open') continue;
+    openCount += 1;
+    if (d.direction === 'owed') theyOwe += d.amount;
+    else myOwe += d.amount;
+  }
+  return { myOwe, theyOwe, openCount };
+}
+
+/**
  * @param {{ status: string, direction: string, amount: number, memberId: string }[]} debts
  * @param {{ id: string, name: string }[]} members
  */
